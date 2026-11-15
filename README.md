@@ -1,0 +1,337 @@
+# AIoT Public Lighting
+
+An end-to-end **AIoT (AI + IoT) public lighting** prototype. ESP32 street lamps
+behave as edge devices that sense ambient light and motion, decide their own
+brightness, and publish telemetry over MQTT. A Python gateway validates each
+message, tracks reliability (restarts, gaps, duplicates, out-of-order
+delivery), and stores the accepted data in SQLite.
+
+The project was built for an M2 SDIA course and runs entirely with software
+simulation: an ESP32 circuit in **Wokwi**, plus a **Python fleet simulator**
+that reproduces the same firmware behaviour for ten additional lamps.
+
+---
+
+## Table of contents
+
+- [Architecture](#architecture)
+- [Features](#features)
+- [Repository layout](#repository-layout)
+- [Getting started](#getting-started)
+- [Running the system](#running-the-system)
+- [Telemetry contract](#telemetry-contract)
+- [Data storage](#data-storage)
+- [Reliability tracking](#reliability-tracking)
+- [Fault injection](#fault-injection)
+- [Tests](#tests)
+- [Configuration and secrets](#configuration-and-secrets)
+- [Notes and limitations](#notes-and-limitations)
+
+---
+
+## Architecture
+
+```text
+┌──────────────────────────┐        ┌──────────────────────────┐
+│  lamp-01 (ESP32/Wokwi)   │        │  lamp-02 … lamp-11       │
+│  LDR + PIR + LED         │        │  Python fleet simulator  │
+└────────────┬─────────────┘        └────────────┬─────────────┘
+             │  MQTT publish (JSON telemetry)     │
+             └───────────────┬───────────────────┘
+                             ▼
+                 ┌───────────────────────┐
+                 │  MQTT broker          │
+                 │  broker.emqx.io:1883  │
+                 └───────────┬───────────┘
+                             │  topic: lighting/v1/<lab>/<device>/telemetry
+                             ▼
+                 ┌───────────────────────┐
+                 │  Gateway (Python)     │
+                 │  validate → reliability│
+                 │  → store              │
+                 └───────────┬───────────┘
+                             ▼
+                 ┌───────────────────────┐
+                 │  SQLite               │
+                 │  data/telemetry.db    │
+                 └───────────────────────┘
+```
+
+## Features
+
+**Edge firmware (ESP32 / Wokwi)**
+
+- LDR light sensing with moving-average filtering
+- PIR motion detection
+- Hysteresis-based day/night classification (no flicker at dusk)
+- Automatic brightness control: `0 %` in daylight, `30 %` idle at night, `100 %` when motion is detected
+- Simulated 50 W lamp power model
+- Runtime fault injection: lamp failure, abnormal power draw, stuck LDR, PIR stuck high/low
+
+**Gateway (Python)**
+
+- JSON payload validation with strict field types and physical ranges
+- Sequence-number and `boot_id` based reliability tracking
+- Device restart detection (new `boot_id`) and missed-message gap detection
+- Duplicate and out-of-order message rejection
+- Atomic SQLite persistence of telemetry and reliability events
+- Wildcard MQTT subscription for a whole lamp fleet
+
+**Fleet simulation (Python)**
+
+- Ten independent virtual lamps with location-specific pedestrian profiles
+  (residential, commercial, university, main road)
+- Deterministic, seed-based randomness for reproducible scenarios
+- Synthetic daylight model (sunrise/sunset, cloud cover, twilight)
+- Same telemetry contract as the ESP32 firmware, including simulated reboots
+
+## Repository layout
+
+```text
+.
+├── fleet_publisher.py          # Publishes simulated fleet telemetry to MQTT
+├── mqtt_subscriber.py          # Minimal subscriber that prints raw telemetry
+├── requirements.txt            # Python dependencies
+├── .env.example                # Template for local configuration
+├── src/
+│   ├── gateway.py              # MQTT gateway: validate, track reliability, store
+│   ├── validator.py            # Telemetry schema and range validation
+│   ├── database.py             # SQLite schema, sessions and ingestion events
+│   └── simulation/
+│       ├── fleet.py            # Fleet of virtual lamps
+│       └── virtual_lamp.py     # Single-lamp firmware/behaviour simulator
+├── tests/
+│   ├── test_virtual_lamp.py    # Simulator self-checks and demo trace
+│   ├── test_fleet.py           # Fleet demo, fault injection, night telemetry
+│   └── test_validator.py       # Validation cases (valid and invalid payloads)
+├── wokwi/                      # ESP32 circuit and firmware
+│   ├── sketch.ino
+│   ├── diagram.json
+│   ├── libraries.txt
+│   └── wokwi-project.txt
+└── data/                       # Created at runtime (telemetry.db is git-ignored)
+```
+
+## Getting started
+
+### Prerequisites
+
+- Python 3.10 or newer
+- An MQTT broker (the public [EMQX broker](https://www.emqx.com/en/mqtt/public-mqtt5-broker) `broker.emqx.io:1883` is used by default)
+- Optional: a free [Wokwi](https://wokwi.com) account to run the ESP32 circuit
+
+### Installation
+
+```bash
+git clone https://github.com/Kerrout-israa/AIoT-Public-Lighting.git
+cd AIoT-Public-Lighting
+
+python -m venv .venv
+
+# Windows
+.venv\Scripts\activate
+# Linux / macOS
+source .venv/bin/activate
+
+pip install -r requirements.txt
+```
+
+Copy the configuration template and adjust the topic to match your setup:
+
+```bash
+cp .env.example .env     # Windows: copy .env.example .env
+```
+
+## Running the system
+
+All commands are run from the project root.
+
+### 1. ESP32 lamp in Wokwi
+
+Open the project in Wokwi (import `wokwi/diagram.json`, `wokwi/sketch.ino` and
+`wokwi/libraries.txt`, or use the published project linked in
+`wokwi/wokwi-project.txt`). The firmware connects to `Wokwi-GUEST` Wi-Fi and
+publishes a message every 500 ms to:
+
+```text
+lighting/v1/constantine-lab-7f3a/lamp-01/telemetry
+```
+
+### 2. Python fleet simulator
+
+```bash
+python fleet_publisher.py
+```
+
+Publishes one message per virtual lamp every 5 seconds on
+`lighting/v1/<lab>/<device_id>/telemetry`.
+
+### 3. Gateway
+
+```bash
+python src/gateway.py
+```
+
+Subscribes to `lighting/v1/<lab>/+/telemetry`, validates and stores messages,
+and prints a reliability status line for every message.
+
+### 4. Debug subscriber (optional)
+
+```bash
+python mqtt_subscriber.py
+```
+
+Prints incoming `lamp-01` payloads as formatted JSON.
+
+> **Note:** the broker address and base topic are currently declared as
+> constants at the top of each script. Keep them identical across the
+> firmware, publisher and gateway so that messages are routed correctly.
+
+## Telemetry contract
+
+Every message is a single JSON object:
+
+```json
+{
+  "device_id": "lamp-01",
+  "boot_id": 284736192,
+  "sequence": 42,
+  "timestamp_ms": 21500,
+  "light_adc": 3800,
+  "environment": "DARK",
+  "motion": true,
+  "requested_brightness_pct": 100,
+  "actual_brightness_pct": 100,
+  "expected_power_w": 50.0,
+  "actual_power_w": 50.0,
+  "faults": {
+    "lamp": false,
+    "abnormal_power": false,
+    "ldr": false,
+    "pir_stuck_high": false,
+    "pir_stuck_low": false
+  }
+}
+```
+
+| Field | Type | Meaning |
+| --- | --- | --- |
+| `device_id` | string | Unique lamp identifier |
+| `boot_id` | uint32 | Random id regenerated on every device boot |
+| `sequence` | integer | Strictly increasing message counter, resets on reboot |
+| `timestamp_ms` | integer | Milliseconds since device boot |
+| `light_adc` | integer 0–4095 | Filtered LDR reading (higher = darker) |
+| `environment` | `"DARK"` / `"BRIGHT"` | Hysteresis classification |
+| `motion` | boolean | PIR state after faults |
+| `requested_brightness_pct` | number 0–100 | Brightness requested by the control rules |
+| `actual_brightness_pct` | number 0–100 | Brightness actually delivered (0 on lamp failure) |
+| `expected_power_w` | number 0–50 | Power for the requested brightness |
+| `actual_power_w` | number 0–75 | Power actually drawn (up to 1.5× when faulty) |
+| `faults` | object of booleans | Active fault flags |
+
+`src/validator.py` rejects any payload with missing fields, wrong types,
+non-finite numbers, out-of-range values, or incomplete fault objects.
+
+## Data storage
+
+Accepted telemetry is stored in `data/telemetry.db` (created on first gateway
+start, excluded from git).
+
+| Table | Purpose |
+| --- | --- |
+| `telemetry` | One row per accepted message, including the raw JSON payload |
+| `device_sessions` | Per `(device_id, boot_id)` cursor: last sequence and timestamp |
+| `ingestion_events` | Reliability events: `NEW_SESSION`, `RESTART`, `GAP`, `DUPLICATE`, `OUT_OF_ORDER` |
+
+`process_telemetry()` performs the session update, event recording and
+telemetry insert inside a single transaction, so a crash cannot leave the
+reliability state and the stored data out of sync.
+
+Example query:
+
+```bash
+python -c "import sqlite3; c=sqlite3.connect('data/telemetry.db'); print(c.execute('select event_type, count(*) from ingestion_events group by 1').fetchall())"
+```
+
+## Reliability tracking
+
+- A new `(device_id, boot_id)` pair starts a session: `NEW_SESSION`, or
+  `RESTART` if the device has already been seen with another boot id.
+- `sequence == last_sequence` → `DUPLICATE` (stored as an event, not as telemetry).
+- `sequence < last_sequence` → `OUT_OF_ORDER` (rejected).
+- `sequence > last_sequence + 1` → `GAP` with the number of missing messages
+  (the latest message is still stored).
+- Message replays and reordering caused by prolonged uptime are therefore
+  visible without ever losing the raw payload of accepted data.
+
+## Fault injection
+
+**Firmware (`wokwi/sketch.ino`)** — toggle the booleans near the top of the file:
+
+```cpp
+bool lampFailure  = false;  // lamp delivers 0 % brightness
+bool abnormalPower = false; // actual power × 1.5
+bool ldrFailure   = false;  // LDR stuck at a fixed ADC value
+bool pirStuckHigh = false;  // PIR always reports motion
+bool pirStuckLow  = false;  // PIR never reports motion
+```
+
+**Python simulator** — either call the API directly:
+
+```python
+from src.simulation.fleet import FleetSimulator
+
+fleet = FleetSimulator(seed=2026)
+fleet.set_fault("lamp-04", "abnormal_power", True)
+fleet.clear_faults("lamp-04")
+```
+
+or run `python tests/test_fleet.py` for a demonstration. `pir_stuck_high` and
+`pir_stuck_low` are mutually exclusive; activating both raises
+`FaultConflictError`.
+
+## Tests
+
+The `tests/` files are executable self-checks and demos. They rely on imports
+from the project root, so either install `pytest`:
+
+```bash
+pip install pytest
+python -m pytest tests -q
+```
+
+or run them directly with the root on `PYTHONPATH`:
+
+```bash
+# Windows
+$env:PYTHONPATH="."; python tests/test_virtual_lamp.py
+$env:PYTHONPATH="."; python tests/test_validator.py
+
+# Linux / macOS
+PYTHONPATH=. python tests/test_virtual_lamp.py
+PYTHONPATH=. python tests/test_validator.py
+```
+
+`test_virtual_lamp.py` verifies the telemetry contract, hysteresis boundaries,
+day/night behaviour, reproducibility and reboot semantics.
+`test_validator.py` checks that malformed payloads are rejected.
+
+## Configuration and secrets
+
+- `.env` holds local credentials (broker settings, optional ThingSpeak write
+  key) and is **ignored by git**.
+- `.env.example` documents the expected variables with placeholder values.
+- Databases (`*.db`), logs, virtual environments and editor settings are also
+  ignored.
+- Never commit real API keys. If a key is exposed, rotate it immediately.
+
+## Notes and limitations
+
+- This is a **simulation-first prototype**: there is no physical lamp, power
+  meter or calibrated lux sensor.
+- Pedestrian activity is a synthetic assumption, not measured traffic.
+- Power values are derived from brightness with a linear model.
+- The public broker has no authentication or persistence guarantees; use a
+  private broker with TLS for anything beyond a lab demo.
+- Configuration constants (broker, topics, client ids) are duplicated across
+  scripts and should eventually move into a single shared configuration module.

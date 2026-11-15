@@ -1,0 +1,60 @@
+{
+  "version": 1,
+  "author": "Anonymous maker",
+  "editor": "wokwi",
+  "parts": [
+    {
+      "type": "board-esp32-devkit-c-v4",
+      "id": "esp",
+      "top": 94.34,
+      "left": -73.1,
+      "rotate": 90,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-photoresistor-sensor",
+      "id": "ldr1",
+      "top": -77.1,
+      "left": -5.5,
+      "rotate": 90,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-pir-motion-sensor",
+      "id": "pir1",
+      "top": -53.6,
+      "left": -151.38,
+      "attrs": {}
+    },
+    {
+      "type": "wokwi-led",
+      "id": "led1",
+      "top": 385.6,
+      "left": -34.2,
+      "rotate": 180,
+      "attrs": { "color": "red" }
+    },
+    {
+      "type": "wokwi-resistor",
+      "id": "r1",
+      "top": 301,
+      "left": -48.85,
+      "rotate": 270,
+      "attrs": { "value": "220" }
+    }
+  ],
+  "connections": [
+    [ "esp:TX", "$serialMonitor:RX", "", [] ],
+    [ "esp:RX", "$serialMonitor:TX", "", [] ],
+    [ "ldr1:VCC", "esp:3V3", "red", [ "v48", "h-57.75" ] ],
+    [ "ldr1:GND", "esp:GND.2", "black", [ "v0" ] ],
+    [ "pir1:VCC", "esp:5V", "red", [ "v9.6", "h-105.6" ] ],
+    [ "pir1:GND", "esp:GND.1", "black", [ "v28.8", "h-77.06" ] ],
+    [ "pir1:OUT", "esp:27", "green", [ "v19.2", "h-38.54" ] ],
+    [ "led1:A", "r1:1", "green", [ "v0" ] ],
+    [ "r1:2", "esp:18", "green", [ "h0" ] ],
+    [ "led1:C", "esp:GND.3", "green", [ "h9.2", "v-144" ] ],
+    [ "ldr1:AO", "esp:34", "green", [ "h-47.3", "v115.05" ] ]
+  ],
+  "dependencies": {}
+}
