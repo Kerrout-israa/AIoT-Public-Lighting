@@ -35,6 +35,7 @@ from typing import Any, Final
 # Constants matching the ESP32 firmware / telemetry contract
 # --------------------------------------------------------------------------- #
 ADC_MAX: Final[int] = 4095
+LDR_NUM_SAMPLES: Final[int] = 5
 DARK_THRESHOLD: Final[int] = 2200    # ADC >= this  -> DARK
 BRIGHT_THRESHOLD: Final[int] = 1800  # ADC <= this  -> BRIGHT (in between: keep previous)
 ENV_DARK: Final[str] = "DARK"
@@ -101,6 +102,7 @@ class SimulationSnapshot:
     ambient_lux: float
     pedestrian_rate_per_min: float
     true_motion: bool  # real pedestrian presence, before PIR faults
+    unfaulted_light_adc: int
 
 
 # --------------------------------------------------------------------------- #
@@ -387,7 +389,15 @@ class VirtualLamp:
     # Telemetry
     # ------------------------------------------------------------------ #
     def generate_telemetry(self, timestamp: datetime) -> dict[str, Any]:
-        """Advance the simulation to ``timestamp`` and return one telemetry dict."""
+        """Advance the simulation and return one telemetry dict."""
+        telemetry, _ = self.generate_sample(timestamp)
+        return telemetry
+
+    def generate_sample(
+        self,
+        timestamp: datetime,
+    ) -> tuple[dict[str, Any], SimulationSnapshot]:
+        """Advance the simulation and return telemetry with its ground truth."""
         if not isinstance(timestamp, datetime):
             raise TypeError("timestamp must be a datetime")
         if self._origin is None:
@@ -402,7 +412,10 @@ class VirtualLamp:
 
         # World: ambient light and pedestrians (random draws are fault-independent).
         lux = self._ambient_lux(timestamp, dt_s)
-        sensor_adc = lux_to_adc(lux, self._env_rng.gauss(0.0, LDR_ADC_NOISE_SD))
+        sensor_adc = sum(
+            lux_to_adc(lux, self._env_rng.gauss(0.0, LDR_ADC_NOISE_SD))
+            for _ in range(LDR_NUM_SAMPLES)
+        ) // LDR_NUM_SAMPLES
         rate, true_motion = self._step_pedestrians(timestamp, now_s, dt_s)
 
         # Sensors with faults applied.
@@ -427,8 +440,9 @@ class VirtualLamp:
 
         self._sequence += 1
         self._last_ts, self._last_s = timestamp, now_s
-        self.last_snapshot = SimulationSnapshot(lux, rate, true_motion)
-        return {
+        snapshot = SimulationSnapshot(lux, rate, true_motion, sensor_adc)
+        self.last_snapshot = snapshot
+        telemetry = {
             "device_id": self._device_id,
             "boot_id": self._boot_id,
             "sequence": self._sequence,
@@ -442,6 +456,7 @@ class VirtualLamp:
             "actual_power_w": round(actual_power, 3),
             "faults": dict(self._faults),
         }
+        return telemetry, snapshot
 
     # ------------------------------------------------------------------ #
     # Internals

@@ -183,6 +183,23 @@ python mqtt_subscriber.py
 
 Prints incoming `lamp-01` payloads as formatted JSON.
 
+### Offline synthetic dataset export
+
+Generate a reproducible dataset without starting MQTT, the gateway, or SQLite:
+
+```bash
+python generate_dataset.py --duration-days 7
+```
+
+By default, the command writes `datasets/lighting_dataset.csv` and its
+`datasets/lighting_dataset_metadata.json` metadata file. Each CSV row
+contains one sample, with sensor telemetry and simulation ground truth kept
+separate. Use `--output` to choose another CSV path; existing dataset or
+metadata files are protected unless `--overwrite` is supplied. Sampling interval,
+batch size, random seed, lamp count, and optional start time can be configured
+with `--interval-seconds`, `--batch-size`, `--seed`, `--num-lamps`, and
+`--start-time`.
+
 > **Note:** the broker address and base topic are currently declared as
 > constants at the top of each script. Keep them identical across the
 > firmware, publisher and gateway so that messages are routed correctly.

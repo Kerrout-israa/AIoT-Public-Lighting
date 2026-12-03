@@ -1,0 +1,16 @@
+{
+  "simulation_start_utc": "2026-11-10T00:00:00+00:00",
+  "simulation_end_exclusive_utc": "2026-11-11T00:00:00+00:00",
+  "duration_seconds": 86400.0,
+  "sampling_interval_seconds": 60.0,
+  "number_of_lamps": 10,
+  "root_seed": 42,
+  "scenario_id": "default",
+  "batch_size": 1000,
+  "dataset_format": "csv",
+  "schema_version": "1.0",
+  "generated_at_utc": "2026-12-03T21:29:07.873815+00:00",
+  "total_timestamps": 1440,
+  "total_records": 14400,
+  "output_filename": "lighting_dataset.csv"
+}

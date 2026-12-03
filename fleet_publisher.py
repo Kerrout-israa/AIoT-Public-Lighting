@@ -7,7 +7,6 @@ import paho.mqtt.client as mqtt
 
 from src.simulation.fleet import FleetSimulator
 
-
 # MQTT configuration
 BROKER = "broker.emqx.io"
 PORT = 1883

@@ -37,3 +37,6 @@ models/*.joblib
 # Operating system files
 .DS_Store
 Thumbs.db
+
+# Generated datasets
+datasets/*.csv

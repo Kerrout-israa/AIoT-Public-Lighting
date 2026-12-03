@@ -8,6 +8,7 @@ from __future__ import annotations
 import sys
 from datetime import datetime, timedelta
 from pathlib import Path
+from unittest.mock import patch
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 
@@ -15,6 +16,7 @@ from src.simulation.virtual_lamp import (
     ADC_MAX,
     FAULT_NAMES,
     FaultConflictError,
+    LDR_NUM_SAMPLES,
     VirtualLamp,
     classify_environment,
     requested_brightness,
@@ -75,6 +77,72 @@ def test_creation_and_first_message() -> None:
         except ValueError:
             continue
         raise AssertionError("invalid input was accepted")
+
+
+def test_generate_sample_averages_five_ldr_readings() -> None:
+    lamp = VirtualLamp("lamp-02", seed=2)
+    readings = [100, 201, 302, 403, 504]
+
+    with patch(
+        "src.simulation.virtual_lamp.lux_to_adc",
+        side_effect=readings,
+    ) as adc_conversion:
+        telemetry, ground_truth = lamp.generate_sample(NOON)
+
+    assert adc_conversion.call_count == LDR_NUM_SAMPLES
+    assert telemetry["light_adc"] == sum(readings) // LDR_NUM_SAMPLES
+    assert ground_truth.unfaulted_light_adc == sum(readings) // LDR_NUM_SAMPLES
+
+
+def test_ldr_fault_is_applied_after_average_and_consumes_all_readings() -> None:
+    lamp = VirtualLamp("lamp-02", seed=3, ldr_stuck_adc=2500)
+    lamp.set_fault("ldr")
+    readings = [100, 201, 302, 403, 504]
+    original_gauss = lamp._env_rng.gauss
+
+    with (
+        patch(
+            "src.simulation.virtual_lamp.lux_to_adc",
+            side_effect=readings,
+        ) as adc_conversion,
+        patch.object(lamp._env_rng, "gauss", wraps=original_gauss) as noise,
+    ):
+        telemetry, ground_truth = lamp.generate_sample(NOON)
+
+    average = sum(readings) // LDR_NUM_SAMPLES
+    assert telemetry["light_adc"] == 2500
+    assert ground_truth.unfaulted_light_adc == average
+    assert adc_conversion.call_count == LDR_NUM_SAMPLES
+    assert noise.call_count == LDR_NUM_SAMPLES
+
+
+def test_generate_sample_returns_four_ground_truth_fields_for_that_sample() -> None:
+    lamp = VirtualLamp("lamp-02", seed=4)
+    telemetry, ground_truth = lamp.generate_sample(NOON)
+    first_ground_truth = (
+        ground_truth.ambient_lux,
+        ground_truth.pedestrian_rate_per_min,
+        ground_truth.true_motion,
+        ground_truth.unfaulted_light_adc,
+    )
+
+    assert_valid_telemetry(telemetry)
+    assert ground_truth == lamp.last_snapshot
+    assert set(ground_truth.__dataclass_fields__) == {
+        "ambient_lux",
+        "pedestrian_rate_per_min",
+        "true_motion",
+        "unfaulted_light_adc",
+    }
+
+    lamp.generate_sample(NOON + timedelta(seconds=1))
+    assert (
+        ground_truth.ambient_lux,
+        ground_truth.pedestrian_rate_per_min,
+        ground_truth.true_motion,
+        ground_truth.unfaulted_light_adc,
+    ) == first_ground_truth
+    assert ground_truth is not lamp.last_snapshot
 
 
 def test_day_and_night() -> None:
@@ -188,14 +256,25 @@ def test_reproducibility_and_restart() -> None:
     assert a == b, "same seed must reproduce identical telemetry"
     assert a != c, "different seed should differ"
 
+    sample_a = VirtualLamp("lamp-02", **args)
+    sample_b = VirtualLamp("lamp-02", **args)
+    telemetry_a, ground_truth_a = sample_a.generate_sample(NOON)
+    telemetry_b, ground_truth_b = sample_b.generate_sample(NOON)
+    assert telemetry_a == telemetry_b
+    assert ground_truth_a == ground_truth_b
+    assert ground_truth_a == sample_a.last_snapshot
+
     # Toggling a fault must not change the underlying world (RNG isolation).
     plain = VirtualLamp("lamp-02", **args)
     faulty = VirtualLamp("lamp-02", **args)
-    faulty.set_fault("abnormal_power")
+    faulty.set_fault("ldr")
     for i in range(200):
         t = NOON + timedelta(seconds=10 * i)
-        plain.generate_telemetry(t), faulty.generate_telemetry(t)
-        assert plain.last_snapshot == faulty.last_snapshot
+        plain_sample, plain_truth = plain.generate_sample(t)
+        faulty_sample, faulty_truth = faulty.generate_sample(t)
+        assert faulty_sample["light_adc"] == faulty.ldr_stuck_adc
+        assert plain_truth == faulty_truth
+        assert plain._env_rng.getstate() == faulty._env_rng.getstate()
 
     lamp = VirtualLamp("lamp-02", seed=5)
     run(lamp, NOON, 10, timedelta(seconds=1))

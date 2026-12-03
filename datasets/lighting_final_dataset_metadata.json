@@ -1,0 +1,138 @@
+{
+  "simulation_start_utc": "2026-11-10T00:00:00+00:00",
+  "simulation_end_exclusive_utc": "2026-11-28T00:00:00+00:00",
+  "duration_seconds": 1555200.0,
+  "sampling_interval_seconds": 30.0,
+  "number_of_lamps": 10,
+  "root_seed": 42,
+  "scenario_id": "final-combined-scenario-2026-11-10-18d",
+  "batch_size": 5000,
+  "scheduled_fault_changes": [
+    {
+      "device_id": "lamp-02",
+      "timestamp_utc": "2026-11-11T06:00:00+00:00",
+      "fault_type": "lamp",
+      "active": true
+    },
+    {
+      "device_id": "lamp-02",
+      "timestamp_utc": "2026-11-11T12:00:00+00:00",
+      "fault_type": "lamp",
+      "active": false
+    },
+    {
+      "device_id": "lamp-03",
+      "timestamp_utc": "2026-11-12T08:00:00+00:00",
+      "fault_type": "abnormal_power",
+      "active": true
+    },
+    {
+      "device_id": "lamp-03",
+      "timestamp_utc": "2026-11-12T14:00:00+00:00",
+      "fault_type": "abnormal_power",
+      "active": false
+    },
+    {
+      "device_id": "lamp-04",
+      "timestamp_utc": "2026-11-14T17:00:00+00:00",
+      "fault_type": "ldr",
+      "active": true
+    },
+    {
+      "device_id": "lamp-04",
+      "timestamp_utc": "2026-11-14T23:00:00+00:00",
+      "fault_type": "ldr",
+      "active": false
+    },
+    {
+      "device_id": "lamp-05",
+      "timestamp_utc": "2026-11-16T19:00:00+00:00",
+      "fault_type": "pir_stuck_high",
+      "active": true
+    },
+    {
+      "device_id": "lamp-05",
+      "timestamp_utc": "2026-11-16T22:00:00+00:00",
+      "fault_type": "pir_stuck_high",
+      "active": false
+    },
+    {
+      "device_id": "lamp-06",
+      "timestamp_utc": "2026-11-18T04:00:00+00:00",
+      "fault_type": "pir_stuck_low",
+      "active": true
+    },
+    {
+      "device_id": "lamp-06",
+      "timestamp_utc": "2026-11-18T08:00:00+00:00",
+      "fault_type": "pir_stuck_low",
+      "active": false
+    },
+    {
+      "device_id": "lamp-07",
+      "timestamp_utc": "2026-11-20T10:00:00+00:00",
+      "fault_type": "abnormal_power",
+      "active": true
+    },
+    {
+      "device_id": "lamp-07",
+      "timestamp_utc": "2026-11-20T13:00:00+00:00",
+      "fault_type": "ldr",
+      "active": true
+    },
+    {
+      "device_id": "lamp-07",
+      "timestamp_utc": "2026-11-20T16:00:00+00:00",
+      "fault_type": "abnormal_power",
+      "active": false
+    },
+    {
+      "device_id": "lamp-07",
+      "timestamp_utc": "2026-11-20T19:00:00+00:00",
+      "fault_type": "ldr",
+      "active": false
+    },
+    {
+      "device_id": "lamp-08",
+      "timestamp_utc": "2026-11-22T01:00:00+00:00",
+      "fault_type": "lamp",
+      "active": true
+    },
+    {
+      "device_id": "lamp-08",
+      "timestamp_utc": "2026-11-22T05:00:00+00:00",
+      "fault_type": "lamp",
+      "active": false
+    },
+    {
+      "device_id": "lamp-09",
+      "timestamp_utc": "2026-11-24T18:00:00+00:00",
+      "fault_type": "ldr",
+      "active": true
+    },
+    {
+      "device_id": "lamp-09",
+      "timestamp_utc": "2026-11-24T22:00:00+00:00",
+      "fault_type": "ldr",
+      "active": false
+    },
+    {
+      "device_id": "lamp-10",
+      "timestamp_utc": "2026-11-26T07:00:00+00:00",
+      "fault_type": "pir_stuck_high",
+      "active": true
+    },
+    {
+      "device_id": "lamp-10",
+      "timestamp_utc": "2026-11-26T10:00:00+00:00",
+      "fault_type": "pir_stuck_high",
+      "active": false
+    }
+  ],
+  "dataset_format": "csv",
+  "schema_version": "1.0",
+  "generated_at_utc": "2026-12-03T21:55:48.570692+00:00",
+  "total_timestamps": 51840,
+  "total_records": 518400,
+  "output_filename": "lighting_final_dataset.csv"
+}
