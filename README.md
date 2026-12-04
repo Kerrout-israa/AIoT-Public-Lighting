@@ -307,6 +307,20 @@ or run `python tests/test_fleet.py` for a demonstration. `pir_stuck_high` and
 `pir_stuck_low` are mutually exclusive; activating both raises
 `FaultConflictError`.
 
+## Dashboard
+
+A Streamlit monitoring dashboard (fleet status, alerts, per-lamp charts, reliability, model metrics).
+
+```bash
+pip install -r requirements.txt
+streamlit run dashboard/app.py
+```
+
+- **Replay mode** (default, offline): streams `datasets/lighting_final_dataset.csv` with a playhead slider and Play/Pause. On every refresh the hybrid detector (`models/hybrid_detector.joblib`) scores only the trailing 3 hours per lamp. Use **Jump to incident** to land on a known fault episode (e.g. lamp-09 stuck LDR, 24 Nov 18:00).
+- **Live mode**: reads `data/telemetry.db` written by the gateway, including the reliability panel (`ingestion_events`).
+- The dataset and model are not committed; generate them with `generate_dataset.py` and the notebook. Missing files produce an on-screen message.
+- Theme: `.streamlit/config.toml` and `dashboard/theme.py`.
+
 ## Tests
 
 The `tests/` files are executable self-checks and demos. They rely on imports
