@@ -1,5 +1,6 @@
 {
-  "evaluation": "2-fold blocked time-series CV, split 2026-11-18 00:00:00+00:00",
+  "status": "OUTDATED: prior bidirectional blocked CV; Nov 18-28 was already analyzed and is not an untouched holdout",
+  "evaluation": "Prior 2-fold blocked time-series CV, split 2026-11-18 00:00:00+00:00; obsolete for forward-only estimates, with prior analysis of the current retest interval",
   "config": {
     "window": 40,
     "smooth": 20,

@@ -1,4 +1,4 @@
-"""Hybrid fault detection for the AIoT public lighting fleet (v2).
+"""Offline hybrid fault detection for the AIoT public lighting fleet.
 
 Four complementary detectors, all fitted on CLEAN data only:
 
@@ -10,6 +10,10 @@ Four complementary detectors, all fitted on CLEAN data only:
 
 Isolation Forest cannot split on features that are constant in clean data (brightness /
 power deviation), so deterministic actuator faults are handled by the rules.
+
+The pipeline expects regularly sampled data at 30-second intervals. Evaluation blocks
+are always forward in time; prior rows may be supplied as feature warm-up but are not
+scored.
 """
 from __future__ import annotations
 
@@ -31,6 +35,14 @@ REQUIRED_COLUMNS = [
 ]
 PIR_FEATURES = ["motion_i", "motion_rate_w", "motion_dev", "motion_trans_w", "hour_sin", "hour_cos"]
 WINDOW_COLUMNS = ["light_std_w", "light_range_w", "motion_rate_w", "motion_trans_w"]
+DEFAULT_SAMPLE_INTERVAL_SECONDS = 30.0
+NUMERIC_BOUNDS = {
+    "light_adc": (0.0, 4095.0),
+    "requested_brightness_pct": (0.0, 100.0),
+    "actual_brightness_pct": (0.0, 100.0),
+    "expected_power_w": (0.0, 50.0),
+    "actual_power_w": (0.0, 75.0),
+}
 WINDOW = 40          # samples per rolling window (20 min at 30 s sampling)
 SMOOTH = 20          # samples used to smooth the Isolation Forest score (10 min)
 POWER_TOLERANCE = 1.2
@@ -38,23 +50,110 @@ MIN_TRUE_RUN = 12    # a PIR high for less than 6 minutes is never suspicious
 
 
 # ----------------------------------------------------------------------------- data
-def load_dataset(path: str | Path) -> pd.DataFrame:
-    df = pd.read_csv(path, parse_dates=["sample_time_utc"])
-    df = df.drop(columns=[c for c in ("telemetry_device_id",) if c in df.columns])
-    df = df.rename(columns=lambda c: c[len("telemetry_"):] if c.startswith("telemetry_") else c)
-    missing = [c for c in REQUIRED_COLUMNS if c not in df.columns]
+def _coerce_boolean_column(values: pd.Series, name: str) -> pd.Series:
+    def parse(value: object) -> bool:
+        if isinstance(value, (bool, np.bool_)):
+            return bool(value)
+        if isinstance(value, (int, float, np.integer, np.floating)) and value in (0, 1):
+            return bool(value)
+        if isinstance(value, str):
+            normalized = value.strip().lower()
+            if normalized == "true":
+                return True
+            if normalized == "false":
+                return False
+        raise ValueError(f"Column {name!r} must contain only true/false values")
+
+    try:
+        return values.map(parse).astype(bool)
+    except ValueError as error:
+        raise ValueError(f"Invalid boolean values in column {name!r}: {error}") from error
+
+
+def _validate_frame(
+    df: pd.DataFrame,
+    *,
+    sample_interval_seconds: float,
+    require_faults: bool,
+) -> pd.DataFrame:
+    if not isinstance(df, pd.DataFrame):
+        raise TypeError("Dataset must be a pandas DataFrame")
+    if (
+        isinstance(sample_interval_seconds, bool)
+        or not isinstance(sample_interval_seconds, (int, float, np.number))
+        or not np.isfinite(sample_interval_seconds)
+        or sample_interval_seconds <= 0
+    ):
+        raise ValueError("sample_interval_seconds must be a positive finite number")
+
+    required = REQUIRED_COLUMNS + (FAULT_COLUMNS if require_faults else [])
+    missing = [column for column in required if column not in df.columns]
     if missing:
         raise ValueError(f"Dataset is missing columns: {missing}")
-    df["motion"] = df["motion"].astype(bool)
-    for col in FAULT_COLUMNS:
-        if col in df.columns:
-            df[col] = df[col].astype(bool)
-    return df.sort_values(["device_id", "sample_time_utc"]).reset_index(drop=True)
+
+    out = df.copy()
+    out["sample_time_utc"] = pd.to_datetime(
+        out["sample_time_utc"], errors="coerce", utc=True
+    )
+    if out["sample_time_utc"].isna().any():
+        raise ValueError("sample_time_utc must contain valid timestamps")
+    if out["device_id"].isna().any() or not out["device_id"].map(
+        lambda value: isinstance(value, str) and bool(value.strip())
+    ).all():
+        raise ValueError("device_id must contain non-empty strings")
+    if not out["environment"].isin(("DARK", "BRIGHT")).all():
+        raise ValueError("environment must contain only 'DARK' or 'BRIGHT'")
+
+    for column in ["motion"] + (FAULT_COLUMNS if require_faults else []):
+        out[column] = _coerce_boolean_column(out[column], column)
+
+    for column, (minimum, maximum) in NUMERIC_BOUNDS.items():
+        values = pd.to_numeric(out[column], errors="coerce")
+        numeric = values.to_numpy(dtype=float, na_value=np.nan)
+        if not np.isfinite(numeric).all():
+            raise ValueError(f"{column} must contain finite numeric values")
+        if ((numeric < minimum) | (numeric > maximum)).any():
+            raise ValueError(f"{column} must be between {minimum:g} and {maximum:g}")
+        out[column] = values
+
+    out = out.sort_values(["device_id", "sample_time_utc"]).reset_index(drop=True)
+    if out.duplicated(["device_id", "sample_time_utc"]).any():
+        raise ValueError("Each device must have at most one row per sample timestamp")
+
+    expected_interval = pd.Timedelta(seconds=float(sample_interval_seconds))
+    for device_id, group in out.groupby("device_id", sort=False):
+        intervals = group["sample_time_utc"].diff().dropna()
+        if not intervals.eq(expected_interval).all():
+            raise ValueError(
+                f"Device {device_id!r} must be sampled every "
+                f"{sample_interval_seconds:g} seconds without gaps"
+            )
+    return out
+
+
+def load_dataset(
+    path: str | Path,
+    *,
+    sample_interval_seconds: float = DEFAULT_SAMPLE_INTERVAL_SECONDS,
+) -> pd.DataFrame:
+    df = pd.read_csv(path)
+    df = df.drop(columns=[c for c in ("telemetry_device_id",) if c in df.columns])
+    df = df.rename(columns=lambda c: c[len("telemetry_"):] if c.startswith("telemetry_") else c)
+    return _validate_frame(
+        df,
+        sample_interval_seconds=sample_interval_seconds,
+        require_faults=True,
+    )
 
 
 def label_faults(df: pd.DataFrame) -> pd.DataFrame:
     """Adds is_fault, fault_type, observable (can telemetry reveal the fault at all?)."""
+    missing = [column for column in FAULT_COLUMNS if column not in df.columns]
+    if missing:
+        raise ValueError(f"Dataset is missing fault columns: {missing}")
     out = df.copy()
+    for column in FAULT_COLUMNS:
+        out[column] = _coerce_boolean_column(out[column], column)
     flags = out[FAULT_COLUMNS].astype(int)
     count = flags.sum(axis=1)
     first = flags.idxmax(axis=1).str.replace("fault_", "", regex=False)
@@ -107,8 +206,8 @@ class HybridDetector:
     quantile: float = 0.005
     trees: int = 300
     seed: int = 42
-    run_margin: float = 3.0      # safety factor on the longest runs seen in clean data (chosen by CV)
-    use_pir_if: bool = False     # PIR Isolation Forest: evaluated, adds false alarms (see notebook)
+    run_margin: float = 3.0      # safety factor on the longest runs seen in clean data
+    use_pir_if: bool = False     # optional PIR Isolation Forest contribution to the final alert
     model_pir: IsolationForest | None = None
     baseline: pd.DataFrame | None = None
     fallback: dict | None = None
@@ -116,6 +215,24 @@ class HybridDetector:
     flat_threshold: float | None = None
     thr_true_run: pd.DataFrame | None = None
     thr_false_run: pd.DataFrame | None = None
+    sample_interval_seconds: float = DEFAULT_SAMPLE_INTERVAL_SECONDS
+
+    def __post_init__(self) -> None:
+        for name in ("window", "smooth", "trees"):
+            value = getattr(self, name)
+            if isinstance(value, bool) or not isinstance(value, int) or value <= 0:
+                raise ValueError(f"{name} must be a positive integer")
+        if not 0 < self.quantile < 1:
+            raise ValueError("quantile must be between 0 and 1")
+        if not np.isfinite(self.run_margin) or self.run_margin <= 0:
+            raise ValueError("run_margin must be a positive finite number")
+        if (
+            isinstance(self.sample_interval_seconds, bool)
+            or not isinstance(self.sample_interval_seconds, (int, float, np.number))
+            or not np.isfinite(self.sample_interval_seconds)
+            or self.sample_interval_seconds <= 0
+        ):
+            raise ValueError("sample_interval_seconds must be a positive finite number")
 
     # ------------------------------------------------------------------ internals
     def _apply_baseline(self, d: pd.DataFrame) -> pd.DataFrame:
@@ -134,18 +251,22 @@ class HybridDetector:
 
     # ---------------------------------------------------------------------- fit
     def fit(self, train_raw: pd.DataFrame) -> "HybridDetector":
+        train_raw = _validate_frame(
+            train_raw,
+            sample_interval_seconds=self.sample_interval_seconds,
+            require_faults=True,
+        )
         d = _window_features(train_raw, self.window).dropna(subset=WINDOW_COLUMNS).reset_index(drop=True)
-        if all(c in d.columns for c in FAULT_COLUMNS):
-            any_fault = d[FAULT_COLUMNS].any(axis=1).astype(int)
-            lookback = self.window + self.smooth
-            near_fault = any_fault.groupby(d["device_id"]).transform(
-                lambda s: s.rolling(lookback, min_periods=1).max()
-            ).astype(bool)
-            # a run that contains a faulty sample is not a valid example of normal behaviour
-            fault_run = any_fault.groupby(d["streak"]).transform("max").astype(bool)
-            contaminated = (near_fault | fault_run).to_numpy()
-        else:
-            contaminated = np.zeros(len(d), dtype=bool)
+        if d.empty:
+            raise ValueError("Not enough samples to compute rolling features")
+        any_fault = d[FAULT_COLUMNS].any(axis=1).astype(int)
+        lookback = self.window + self.smooth
+        near_fault = any_fault.groupby(d["device_id"]).transform(
+            lambda s: s.rolling(lookback, min_periods=1).max()
+        ).astype(bool)
+        # A run containing a faulty sample is not a valid example of normal behaviour.
+        fault_run = any_fault.groupby(d["streak"]).transform("max").astype(bool)
+        contaminated = (near_fault | fault_run).to_numpy()
         clean = d[~contaminated]
         if clean.empty:
             raise ValueError("No clean training rows available")
@@ -178,16 +299,55 @@ class HybridDetector:
         return self
 
     # ------------------------------------------------------------------ predict
-    def predict(self, raw: pd.DataFrame) -> pd.DataFrame:
-        """Needs a few hours of recent history per lamp (run lengths and rolling windows are
-        computed from the first row provided). Rows without a full window are dropped."""
-        check = [c for c in REQUIRED_COLUMNS if c not in raw.columns]
-        if check:
-            raise ValueError(f"Missing columns: {check}")
+    def predict(
+        self,
+        raw: pd.DataFrame,
+        *,
+        score_from: pd.Timestamp | None = None,
+    ) -> pd.DataFrame:
+        """Predict from ordered data; ``score_from`` limits threshold checks to scored rows."""
+        if self.model_pir is None or any(
+            value is None
+            for value in (
+                self.baseline,
+                self.fallback,
+                self.thr_pir,
+                self.flat_threshold,
+                self.thr_true_run,
+                self.thr_false_run,
+            )
+        ):
+            raise RuntimeError("HybridDetector must be fitted before prediction")
+        raw = _validate_frame(
+            raw,
+            sample_interval_seconds=self.sample_interval_seconds,
+            require_faults=False,
+        )
         d = _window_features(raw, self.window).dropna(subset=WINDOW_COLUMNS).reset_index(drop=True)
+        if d.empty:
+            raise ValueError("Not enough samples to compute rolling features")
         d = _instant_features(self._apply_baseline(d))
         d = d.merge(self.thr_true_run, on="device_id", how="left")
         d = d.merge(self.thr_false_run, on=["device_id", "hour"], how="left")
+        if score_from is None:
+            scored_rows = pd.Series(True, index=d.index)
+        else:
+            score_from = pd.Timestamp(score_from)
+            if score_from.tzinfo is None:
+                raise ValueError("score_from must be timezone-aware")
+            scored_rows = d["sample_time_utc"].ge(score_from.tz_convert("UTC"))
+        missing_devices = sorted(
+            d.loc[scored_rows & d["thr_true_run"].isna(), "device_id"].unique()
+        )
+        missing_hours = d.loc[
+            scored_rows & d["thr_false_run"].isna(), ["device_id", "hour"]
+        ].drop_duplicates()
+        if missing_devices or not missing_hours.empty:
+            raise ValueError(
+                "PIR thresholds are unavailable for prediction keys: "
+                f"devices={missing_devices}, device_hours="
+                f"{missing_hours.to_dict(orient='records')}"
+            )
 
         d["score_pir"] = self._smoothed(d, self.model_pir.score_samples(d[PIR_FEATURES]))
         d["alert_pir_if"] = (d["score_pir"] < self.thr_pir).fillna(False) & self.use_pir_if
@@ -222,32 +382,83 @@ class HybridDetector:
         return joblib.load(path)
 
 
-# ------------------------------------------------------------------ cross-validation
-def blocked_time_cv(df: pd.DataFrame, split: pd.Timestamp, margin_minutes: int = 180, **detector_kwargs):
-    """Two-fold blocked time-series CV. Fold A trains before `split` and tests from `split`;
-    fold B trains from `split` and tests before it. Every fault episode is scored out-of-sample.
-    Returns the labelled test predictions of both folds and the two fitted detectors."""
-    margin = pd.Timedelta(minutes=margin_minutes)
-    t = df["sample_time_utc"]
-    folds = {
-        "A": (t < split, split, None),     # train mask, test start, test end
-        "B": (t >= split, None, split),
-    }
-    parts, models = [], {}
-    for name, (train_mask, lo, hi) in folds.items():
-        det = HybridDetector(**detector_kwargs).fit(df[train_mask])
-        window = (t >= (lo - margin)) if lo is not None else (t < hi)
-        scored = label_faults(det.predict(df[window]))
-        keep = pd.Series(True, index=scored.index)
-        if lo is not None:
-            keep &= scored["sample_time_utc"] >= lo
-        if hi is not None:
-            keep &= scored["sample_time_utc"] < hi
-        part = scored[keep].copy()
-        part["fold"] = name
-        parts.append(part)
-        models[name] = det
-    return pd.concat(parts, ignore_index=True), models
+# --------------------------------------------------------------- forward validation
+def forward_time_evaluate(
+    df: pd.DataFrame,
+    start: pd.Timestamp,
+    end: pd.Timestamp,
+    *,
+    history_minutes: float = 180,
+    **detector_kwargs,
+) -> tuple[pd.DataFrame, HybridDetector]:
+    """Fit strictly before ``start`` and score only ``[start, end)``.
+
+    Rows in the preceding history interval are supplied only to warm up rolling
+    features. They are never included in the returned predictions. Every input
+    observation in the scoring interval must produce a prediction.
+    """
+    detector = HybridDetector(**detector_kwargs)
+    data = _validate_frame(
+        df,
+        sample_interval_seconds=detector.sample_interval_seconds,
+        require_faults=True,
+    )
+    start = pd.Timestamp(start)
+    end = pd.Timestamp(end)
+    if start.tzinfo is None or end.tzinfo is None:
+        raise ValueError("start and end must be timezone-aware timestamps")
+    start = start.tz_convert("UTC")
+    end = end.tz_convert("UTC")
+    if end <= start:
+        raise ValueError("end must be later than start")
+    if (
+        isinstance(history_minutes, bool)
+        or not isinstance(history_minutes, (int, float, np.number))
+        or not np.isfinite(history_minutes)
+        or history_minutes < 0
+    ):
+        raise ValueError("history_minutes must be a non-negative finite number")
+
+    times = data["sample_time_utc"]
+    train = data[times < start]
+    if train.empty:
+        raise ValueError("No training observations precede the evaluation block")
+    context_start = start - pd.Timedelta(minutes=float(history_minutes))
+    history_starts = {}
+    for device_id, group in train.groupby("device_id", sort=False):
+        run_starts = group.loc[
+            group["motion"].ne(group["motion"].shift()), "sample_time_utc"
+        ]
+        history_starts[device_id] = min(context_start, run_starts.iloc[-1])
+    context_cutoffs = data["device_id"].map(history_starts).fillna(context_start)
+    block = data[(times >= context_cutoffs) & (times < end)]
+    if not (times.ge(start) & times.lt(end)).any():
+        raise ValueError("The evaluation block contains no observations")
+
+    detector.fit(train)
+    predictions = label_faults(detector.predict(block, score_from=start))
+    predictions = predictions[
+        predictions["sample_time_utc"].ge(start)
+        & predictions["sample_time_utc"].lt(end)
+    ].copy()
+    if predictions.duplicated(["device_id", "sample_time_utc"]).any():
+        raise ValueError("Evaluation produced duplicate device/timestamp predictions")
+
+    expected_keys = data.loc[
+        times.ge(start) & times.lt(end), ["device_id", "sample_time_utc"]
+    ].set_index(["device_id", "sample_time_utc"]).index
+    predicted_keys = predictions.set_index(
+        ["device_id", "sample_time_utc"]
+    ).index
+    missing_keys = expected_keys.difference(predicted_keys)
+    if len(missing_keys):
+        raise ValueError(
+            f"Evaluation is missing {len(missing_keys)} of {len(expected_keys)} "
+            "expected scored rows after feature warm-up; provide more history "
+            f"or prior telemetry. First missing (device_id, sample_time_utc) keys: "
+            f"{list(missing_keys[:5])}"
+        )
+    return predictions.reset_index(drop=True), detector
 
 
 # ---------------------------------------------------------------------- evaluation
@@ -271,21 +482,45 @@ def recall_by_fault(df: pd.DataFrame, alert_col: str, observable_only: bool = Tr
     return d.groupby("fault_type")[alert_col].agg(rows="size", recall="mean").round(3).reset_index()
 
 
-def episode_table(df: pd.DataFrame, alert_col: str) -> pd.DataFrame:
-    """One row per fault episode: detected or not, and the delay in minutes."""
+def episode_table(
+    df: pd.DataFrame,
+    alert_col: str,
+    sample_interval_seconds: float = DEFAULT_SAMPLE_INTERVAL_SECONDS,
+) -> pd.DataFrame:
+    """Return one row per contiguous injected-fault period on each device."""
+    missing = [column for column in FAULT_COLUMNS if column not in df.columns]
+    if missing:
+        raise ValueError(f"Dataset is missing fault columns: {missing}")
+    if (
+        isinstance(sample_interval_seconds, bool)
+        or not isinstance(sample_interval_seconds, (int, float, np.number))
+        or not np.isfinite(sample_interval_seconds)
+        or sample_interval_seconds <= 0
+    ):
+        raise ValueError("sample_interval_seconds must be a positive finite number")
+
     rows = []
     for device, g in df.groupby("device_id", sort=False):
         g = g.sort_values("sample_time_utc")
-        run = (g["fault_type"] != g["fault_type"].shift()).cumsum()
-        for _, e in g.groupby(run):
-            ftype = e["fault_type"].iloc[0]
-            if ftype == "none":
-                continue
+        g = g.assign(_episode=(g["is_fault"] != g["is_fault"].shift(fill_value=False)).cumsum())
+        for _, e in g[g["is_fault"]].groupby("_episode", sort=False):
+            active_types = [
+                column.removeprefix("fault_")
+                for column in FAULT_COLUMNS
+                if e[column].any()
+            ]
+            ftype = "+".join(active_types)
             hits = e[e[alert_col]]
             start = e["sample_time_utc"].iloc[0]
             rows.append({
                 "device_id": device, "fault_type": ftype, "start": start,
-                "duration_min": round((e["sample_time_utc"].iloc[-1] - start).total_seconds() / 60 + 0.5, 1),
+                "duration_min": round(
+                    (
+                        e["sample_time_utc"].iloc[-1] - start
+                    ).total_seconds() / 60
+                    + float(sample_interval_seconds) / 60,
+                    1,
+                ),
                 "observable": bool(e["observable"].any()),
                 "rows_alerted_pct": round(100 * e[alert_col].mean(), 1),
                 "detected": not hits.empty,
@@ -296,11 +531,17 @@ def episode_table(df: pd.DataFrame, alert_col: str) -> pd.DataFrame:
 
 
 def false_alerts_per_day(df: pd.DataFrame, alert_col: str) -> float:
-    """Alert onsets outside any fault, per lamp per day."""
+    """Alert onsets outside faults per lamp-day; undefined exposure raises ValueError."""
     clean = df[~df["is_fault"]]
+    if clean.empty:
+        raise ValueError("False-alert rate is undefined because there are no clean observations")
     days = (clean["sample_time_utc"].max() - clean["sample_time_utc"].min()).total_seconds() / 86400
+    if not np.isfinite(days) or days <= 0:
+        raise ValueError(
+            "False-alert rate is undefined without a positive clean-observation duration"
+        )
     onsets = 0
     for _, g in clean.groupby("device_id", sort=False):
         a = g[alert_col].to_numpy()
         onsets += int((a[1:] & ~a[:-1]).sum() + (1 if a[0] else 0))
-    return onsets / (clean["device_id"].nunique() * max(days, 1e-9))
+    return onsets / (clean["device_id"].nunique() * days)
