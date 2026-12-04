@@ -19,6 +19,7 @@ that reproduces the same firmware behaviour for ten additional lamps.
 - [Repository layout](#repository-layout)
 - [Getting started](#getting-started)
 - [Running the system](#running-the-system)
+- [Offline ML fault detection](#offline-ml-fault-detection)
 - [Telemetry contract](#telemetry-contract)
 - [Data storage](#data-storage)
 - [Reliability tracking](#reliability-tracking)
@@ -199,6 +200,83 @@ metadata files are protected unless `--overwrite` is supplied. Sampling interval
 batch size, random seed, lamp count, and optional start time can be configured
 with `--interval-seconds`, `--batch-size`, `--seed`, `--num-lamps`, and
 `--start-time`.
+
+### Offline ML fault detection
+
+The optional detector in `src/ml/pipeline.py` works on exported, regularly
+sampled CSV data; it is not connected to the MQTT subscriber or gateway. It
+combines direct actuator-consistency rules (lamp and abnormal-power faults),
+an LDR rolling-range rule, per-device/per-hour PIR run-length thresholds, and
+an optional Isolation Forest for motion patterns. Training learns baselines
+and thresholds from clean rows only; fault flags are labels and are not model
+features. The checked-in evaluation notebook uses the deterministic synthetic
+scenario described below.
+
+Reproduce its 18-day dataset from the tracked fault schedule in
+`datasets/lighting_final_dataset_metadata.json`:
+
+```bash
+python generate_final_dataset.py
+```
+
+By default this writes the ignored file
+`datasets/lighting_final_dataset_reproduced.csv` and its metadata sidecar.
+The source schedule specifies scenario
+`final-combined-scenario-2026-11-10-18d`, UTC start `2026-11-10 00:00`,
+18 days, 30-second samples, 10 devices, root seed 42, batch size 5000, and the
+scheduled fault changes. The script reuses the simulator, batch generator,
+and CSV exporter. It refuses to overwrite output files unless `--overwrite`
+is explicitly supplied. For example, to choose another output path:
+
+```bash
+python generate_final_dataset.py --output datasets/my_lighting_data.csv
+```
+
+Open `notebooks/aiot_anomaly_detection.ipynb` from the repository root and run
+its cells to train and evaluate. The forward-only protocol trains before
+`2026-11-14`, selects `run_margin` on the validation interval
+`[2026-11-14, 2026-11-18)`, and evaluates the chronological retest interval
+`[2026-11-18, 2026-11-28)` once. The configured three-hour history is extended
+back to each device's last PIR state transition when needed to preserve run
+lengths; all warm-up rows are excluded from scores. This date interval was
+already evaluated in earlier experiments, so it is a chronological retest,
+not an untouched holdout or an independent final estimate. The notebook's
+current margin search does not consult the interval; use a future dataset for
+an independent final test. The notebook saves the evaluation-model provenance,
+the separately refitted all-data model provenance, and metrics under
+`models/` and `reports/ml/`. Previous metrics from bidirectional blocked
+validation are outdated and must not be interpreted as current estimates.
+
+> **HISTORICAL / OUTDATED RESULTS — previous bidirectional blocked-CV evaluation.**
+> These PNGs are preserved for transparency; they do not represent the
+> forward-only chronological retest or current performance:
+>
+> - [HISTORICAL / OUTDATED — confusion matrices](reports/ml/confusion_matrices.png)
+> - [HISTORICAL / OUTDATED — detection examples](reports/ml/detection_examples.png)
+> - [HISTORICAL / OUTDATED — fault timeline](reports/ml/fault_timeline.png)
+>
+> Running the notebook writes current retest figures under separate
+> `chronological_retest_*.png` names and does not overwrite these historical files.
+
+The pipeline can also be used directly:
+
+```python
+from src.ml.pipeline import HybridDetector, load_dataset
+
+data = load_dataset("datasets/lighting_final_dataset_reproduced.csv")
+detector = HybridDetector(run_margin=3.0).fit(data)
+detector.save("models/hybrid_detector.joblib")
+
+loaded = HybridDetector.load("models/hybrid_detector.joblib")
+predictions = loaded.predict(data.tail(500))
+```
+
+The direct example demonstrates the API, not an evaluation protocol; use the
+notebook's chronological partitions to report performance. Predictions need
+enough recent history for rolling features and only support devices and
+device-hours represented during fitting. This remains an **offline detector**:
+real-time buffering/resampling, MQTT inference, operational alert routing, and
+field validation are not implemented.
 
 > **Note:** the broker address and base topic are currently declared as
 > constants at the top of each script. Keep them identical across the
