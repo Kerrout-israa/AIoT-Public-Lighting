@@ -1,0 +1,129 @@
+{
+  "evaluation": "2-fold blocked time-series CV, split 2026-11-18 00:00:00+00:00",
+  "config": {
+    "window": 40,
+    "smooth": 20,
+    "run_margin": 3.0,
+    "pir_if_in_final_alert": false
+  },
+  "results": {
+    "Rules only (actuator)": {
+      "precision": 1.0,
+      "recall": 0.2432,
+      "f1": 0.3913,
+      "false_positive_rate": 0.0,
+      "tp": 887,
+      "fp": 0,
+      "tn": 512600,
+      "fn": 2760,
+      "false_alerts_per_lamp_day": 0.0,
+      "episodes_detected": "3/9"
+    },
+    "Isolation Forest only (PIR)": {
+      "precision": 0.1971,
+      "recall": 0.2018,
+      "f1": 0.1994,
+      "false_positive_rate": 0.0058,
+      "tp": 736,
+      "fp": 2998,
+      "tn": 509602,
+      "fn": 2911,
+      "false_alerts_per_lamp_day": 0.6672,
+      "episodes_detected": "3/9"
+    },
+    "Rules + LDR flatline + run-length": {
+      "precision": 0.9593,
+      "recall": 0.867,
+      "f1": 0.9108,
+      "false_positive_rate": 0.0003,
+      "tp": 3162,
+      "fp": 134,
+      "tn": 512466,
+      "fn": 485,
+      "false_alerts_per_lamp_day": 0.0389,
+      "episodes_detected": "9/9"
+    },
+    "Final + Isolation Forest": {
+      "precision": 0.5026,
+      "recall": 0.8676,
+      "f1": 0.6365,
+      "false_positive_rate": 0.0061,
+      "tp": 3164,
+      "fp": 3131,
+      "tn": 509469,
+      "fn": 483,
+      "false_alerts_per_lamp_day": 0.7006,
+      "episodes_detected": "9/9"
+    }
+  },
+  "recall_by_fault": {
+    "lamp": {
+      "Rules only (actuator)": 1.0,
+      "Isolation Forest only (PIR)": 0.0,
+      "Rules + LDR flatline + run-length": 1.0,
+      "Final + Isolation Forest": 1.0,
+      "rows": 527
+    },
+    "ldr": {
+      "Rules only (actuator)": 0.0,
+      "Isolation Forest only (PIR)": 0.042,
+      "Rules + LDR flatline + run-length": 0.95,
+      "Final + Isolation Forest": 0.95,
+      "rows": 1560
+    },
+    "multiple": {
+      "Rules only (actuator)": 1.0,
+      "Isolation Forest only (PIR)": 0.0,
+      "Rules + LDR flatline + run-length": 1.0,
+      "Final + Isolation Forest": 1.0,
+      "rows": 360
+    },
+    "pir_stuck_high": {
+      "Rules only (actuator)": 0.0,
+      "Isolation Forest only (PIR)": 0.931,
+      "Rules + LDR flatline + run-length": 0.935,
+      "Final + Isolation Forest": 0.938,
+      "rows": 720
+    },
+    "pir_stuck_low": {
+      "Rules only (actuator)": 0.0,
+      "Isolation Forest only (PIR)": 0.0,
+      "Rules + LDR flatline + run-length": 0.25,
+      "Final + Isolation Forest": 0.25,
+      "rows": 480
+    }
+  },
+  "margin_sensitivity": {
+    "1.5": {
+      "precision": 0.5096,
+      "recall": 0.8728,
+      "f1": 0.6435,
+      "false_alerts_per_lamp_day": 0.5449,
+      "episodes_detected": "9/9"
+    },
+    "2.0": {
+      "precision": 0.7814,
+      "recall": 0.8714,
+      "f1": 0.824,
+      "false_alerts_per_lamp_day": 0.2057,
+      "episodes_detected": "9/9"
+    },
+    "3.0": {
+      "precision": 0.9593,
+      "recall": 0.867,
+      "f1": 0.9108,
+      "false_alerts_per_lamp_day": 0.0389,
+      "episodes_detected": "9/9"
+    },
+    "4.0": {
+      "precision": 0.9902,
+      "recall": 0.8626,
+      "f1": 0.922,
+      "false_alerts_per_lamp_day": 0.0167,
+      "episodes_detected": "9/9"
+    }
+  },
+  "learned_limits": {
+    "ldr_flat_range": 3.5
+  }
+}
