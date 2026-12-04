@@ -1,3 +1,9 @@
 paho-mqtt
 requests
 python-dotenv
+pandas
+numpy
+scikit-learn
+joblib
+matplotlib
+jupyter
