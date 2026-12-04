@@ -23,6 +23,11 @@ T.inject_css()
 SPANS = {"3 h": 3, "6 h": 6, "12 h": 12, "24 h": 24}
 STEPS = {"5 min / tick": 5, "15 min / tick": 15, "30 min / tick": 30, "60 min / tick": 60}
 
+# Apply cross-view navigation before constructing the navigation widget.
+pending_view = st.session_state.pop("_pending_view", None)
+if pending_view:
+    st.session_state["view"] = pending_view
+
 
 # ----------------------------------------------------------------- cached resources
 @st.cache_resource(show_spinner="Loading dataset…")
@@ -71,7 +76,8 @@ def get_incidents() -> pd.DataFrame:
 
 # ----------------------------------------------------------------- html helpers
 def section(title: str, accent: str, sub: str = "") -> None:
-    st.markdown(f'<div class="sec">{title} <em>{accent}</em></div><div class="sec-sub">{sub}</div>', unsafe_allow_html=True)
+    anchor = title.lower().replace(" ", "-")
+    st.markdown(f'<div class="sec" id="{anchor}">{title} <em>{accent}</em></div><div class="sec-sub">{sub}</div>', unsafe_allow_html=True)
 
 
 def kpi(label: str, value: str, sub: str = "", cls: str = "") -> str:
@@ -84,33 +90,35 @@ def fmt_dur(td: pd.Timedelta) -> str:
 
 
 def lamp_card(r: pd.Series) -> str:
-    state = "alert" if r["alert"] else "ok"
-    chip = '<span class="chip alert">ALERT</span>' if r["alert"] else (
-        '<span class="chip ok">OK</span>' if r["scored"] else '<span class="chip na">NO DATA</span>')
-    dark = r["environment"] == "DARK"
-    diag = D.DIAGNOSIS_TEXT.get(r["diagnosis"], "Waiting for enough history to score" if not r["scored"] else r["diagnosis"])
-    b = 0 if pd.isna(r["brightness"]) else r["brightness"]
-    p = 0 if pd.isna(r["power"]) else r["power"]
+    status = r["status"]
+    state = {"Anomalous": "alert", "Offline": "offline", "Unavailable": "unavailable"}.get(status, "normal")
+    chip_class = {"Normal": "ok", "Anomalous": "alert", "Offline": "offline", "Unavailable": "na"}[status]
+    chip = f'<span class="chip {chip_class}">{html.escape(status.upper())}</span>'
+    env = str(r["environment"]).upper()
+    env_class = "dark" if env == "DARK" else "bright" if env == "BRIGHT" else "na"
+    env_text = env if env in {"DARK", "BRIGHT"} else "UNAVAILABLE"
+    diag = (D.DIAGNOSIS_TEXT.get(r["diagnosis"], r["diagnosis"]) if r["scored"] else
+            "Detector warming up / unavailable" if not pd.isna(r["last_seen"]) else "No telemetry available")
+    if status == "Offline":
+        diag = f"Telemetry is stale · last result: {diag}" if r["scored"] else "Telemetry is stale · detector result unavailable"
+    b = None if pd.isna(r["brightness"]) else r["brightness"]
+    p = None if pd.isna(r["power"]) else r["power"]
+    brightness = f"{b:.0f} %" if b is not None else "—"
+    power = f"{p:.1f} W" if p is not None else "—"
+    bar_width = min(max(b, 0), 100) if b is not None else 0
+    motion = "Unavailable" if pd.isna(r["motion"]) else "Detected" if r["motion"] else "None"
+    last_seen = f'{r["last_seen"]:%d %b %H:%M} UTC' if pd.notna(r["last_seen"]) else "Unavailable"
     return (
         f'<div class="card lamp-card {state}"><div class="top"><div><div class="name">{html.escape(r["device_id"])}</div>'
         f'<div class="loc">{html.escape(str(r["location"]).replace("_", " "))}</div></div>{chip}</div>'
-        f'<div class="bar"><div style="width:{min(b, 100):.0f}%"></div></div>'
-        f'<div class="row"><span>Brightness</span><b>{b:.0f} %</b></div>'
-        f'<div class="row"><span>Power</span><b>{p:.1f} W</b></div>'
-        f'<div class="row"><span>Ambient</span><span class="pill {"dark" if dark else "bright"}">{"DARK" if dark else "BRIGHT"}</span></div>'
-        f'<div class="row"><span>Motion</span><b>{"Detected" if r["motion"] else "None"}</b></div>'
+        f'<div class="bar"><div style="width:{bar_width:.0f}%"></div></div>'
+        f'<div class="row"><span>Brightness</span><b>{brightness}</b></div>'
+        f'<div class="row"><span>Power</span><b>{power}</b></div>'
+        f'<div class="row"><span>Ambient</span><span class="pill {env_class}">{env_text}</span></div>'
+        f'<div class="row"><span>Motion</span><b>{motion}</b></div>'
+        f'<div class="row"><span>Last report</span><b>{last_seen}</b></div>'
         f'<div class="diag {"alert" if r["alert"] else ""}">{html.escape(diag)}</div></div>'
     )
-
-
-def alerts_table(ep: pd.DataFrame) -> str:
-    rows = "".join(
-        f'<tr><td><b>{html.escape(e.device_id)}</b></td><td>{html.escape(D.DIAGNOSIS_TEXT.get(e.diagnosis, e.diagnosis).split(":")[0])}</td>'
-        f'<td>{"≥ " if e.clipped else ""}{e.since:%d %b %H:%M}</td><td>{fmt_dur(e.duration)}</td>'
-        f'<td><span class="chip {e.severity}">{e.severity.upper()}</span></td>'
-        f'<td>{"Active" if e.active else "Resolved"}</td></tr>' for e in ep.itertuples())
-    return ('<table class="tbl"><tr><th>Lamp</th><th>Diagnosis</th><th>Since (UTC)</th><th>Duration</th><th>Severity</th>'
-            f'<th>Status</th></tr>{rows}</table>')
 
 
 def empty(msg: str) -> None:
@@ -125,11 +133,11 @@ def lamp_chart(raw: pd.DataFrame, scored: pd.DataFrame, episodes: pd.DataFrame, 
                         subplot_titles=("Brightness (%)", "Power (W)", "Light sensor (ADC)", "Motion rate (% of last 10 min)"))
     line = lambda c, **k: dict(color=c, width=2, **k)
     fig.add_trace(go.Scatter(x=x, y=r["requested_brightness_pct"], name="Requested", line=line(T.TAN, dash="dot")), 1, 1)
-    fig.add_trace(go.Scatter(x=x, y=r["actual_brightness_pct"], name="Actual", line=line(T.AMBER), fill="tozeroy",
-                             fillcolor="rgba(242,140,40,.12)"), 1, 1)
+    fig.add_trace(go.Scatter(x=x, y=r["actual_brightness_pct"], name="Actual", line=line(T.BLUE), fill="tozeroy",
+                             fillcolor="rgba(82,127,199,.10)"), 1, 1)
     fig.add_trace(go.Scatter(x=x, y=r["expected_power_w"], name="Expected power", line=line(T.TAN, dash="dot")), 2, 1)
-    fig.add_trace(go.Scatter(x=x, y=r["actual_power_w"], name="Actual power", line=line(T.AMBER_DEEP)), 2, 1)
-    fig.add_trace(go.Scatter(x=x, y=r["light_adc"], name="light_adc", line=line(T.CREAM)), 3, 1)
+    fig.add_trace(go.Scatter(x=x, y=r["actual_power_w"], name="Actual power", line=line(T.BLUE_DARK)), 2, 1)
+    fig.add_trace(go.Scatter(x=x, y=r["light_adc"], name="light_adc", line=line(T.AMBER_DEEP)), 3, 1)
     rate = r["motion"].astype(float).rolling(20, min_periods=1).mean() * 100
     fig.add_trace(go.Scatter(x=x, y=rate, name="Motion rate", line=line(T.OK_GREEN), fill="tozeroy",
                              fillcolor="rgba(107,142,90,.15)"), 4, 1)
@@ -157,28 +165,100 @@ def lamp_chart(raw: pd.DataFrame, scored: pd.DataFrame, episodes: pd.DataFrame, 
     return fig
 
 
-# ----------------------------------------------------------------- sidebar
-st.sidebar.markdown(f'<div style="display:flex;align-items:center;gap:.5rem">{T.lamp_svg(38)}'
-                    '<span class="serif" style="font-size:1.25rem">Control room</span></div>', unsafe_allow_html=True)
-mode = st.sidebar.radio("Data mode", ["Replay", "Live"], help="Replay streams the offline dataset; Live reads data/telemetry.db.")
-show_truth = st.sidebar.toggle("Overlay true faults (demo)", value=False,
-                               help="Uses the dataset fault_* labels purely as demo ground truth. Never used for detection.")
-span_label = st.sidebar.select_slider("Chart window", list(SPANS), value="6 h")
+# ----------------------------------------------------------------- view helpers
+def lamp_status(row: pd.Series) -> str:
+    if pd.isna(row["last_seen"]):
+        return "Unavailable"
+    if not row["online"]:
+        return "Offline"
+    if not row["scored"]:
+        return "Unavailable"
+    return "Anomalous" if row["alert"] else "Normal"
+
+
+def anomaly_table(episodes: pd.DataFrame, snapshot: pd.DataFrame, limit: int | None = None) -> pd.DataFrame:
+    if episodes.empty:
+        return pd.DataFrame()
+    context = snapshot[["device_id", "status", "brightness", "power", "environment", "motion"]]
+    joined = episodes.merge(context, on="device_id", how="left")
+    if limit is not None:
+        joined = joined.head(limit)
+    return pd.DataFrame({
+        "Lamp": joined["device_id"],
+        "Diagnosis": joined["diagnosis"].map(lambda d: D.DIAGNOSIS_TEXT.get(d, d)),
+        "First detected (UTC)": joined["since"],
+        "Last flagged (UTC)": joined["until"],
+        "Episode length": joined["duration"].map(fmt_dur),
+        "State": joined["active"].map({True: "Active", False: "Resolved"}),
+        "Network status": joined["status"],
+        "Brightness (%)": joined["brightness"].map(lambda v: f"{v:.0f}" if pd.notna(v) else "—"),
+        "Power (W)": joined["power"].map(lambda v: f"{v:.1f}" if pd.notna(v) else "—"),
+        "Ambient": joined["environment"].fillna("Unavailable"),
+        "Motion": joined["motion"].map(lambda v: "Unavailable" if pd.isna(v) else "Detected" if v else "None"),
+    })
+
+
+def select_lamp_from_table(event, frame: pd.DataFrame, widget_key: str) -> None:
+    rows = getattr(getattr(event, "selection", None), "rows", [])
+    if not rows or frame.empty:
+        return
+    row_number = rows[0]
+    lamp_id = str(frame.iloc[row_number]["Lamp"])
+    signature = (widget_key, row_number, lamp_id)
+    if signature == st.session_state.get("_last_opened_row"):
+        return
+    st.session_state["_last_opened_row"] = signature
+    st.session_state["lamp"] = lamp_id
+    st.session_state["_pending_view"] = "Lamp Details"
+    st.rerun()
+
+
+def fleet_power_chart(raw: pd.DataFrame) -> go.Figure:
+    trend = raw.groupby("sample_time_utc", as_index=False)["actual_power_w"].sum()
+    fig = go.Figure(go.Scatter(x=trend["sample_time_utc"], y=trend["actual_power_w"], name="Observed fleet power",
+                               mode="lines", line=dict(color=T.BLUE, width=2), fill="tozeroy",
+                               fillcolor="rgba(67,196,210,.10)"))
+    fig.update_layout(title="Fleet power · observed readings", xaxis_title="Time (UTC)", yaxis_title="Power (W)")
+    return T.style_figure(fig, 340)
+
+
+def page_header(title: str, subtitle: str, mode: str, now: pd.Timestamp) -> None:
+    mode_label = "Replay · simulated telemetry" if mode == "Replay" else "Live · gateway-ingested telemetry"
+    st.markdown(f'<div class="page-head"><div><h1>{html.escape(title)}</h1><p>{html.escape(subtitle)}</p></div>'
+                f'<div class="page-meta">{mode_label}<br>{now:%d %b %Y, %H:%M} UTC</div></div>', unsafe_allow_html=True)
+    st.markdown('<div class="sim-notice">Prototype data is simulated or modelled. “Live” means records are being ingested by the gateway; it does not mean measurements from deployed physical streetlights.</div>',
+                unsafe_allow_html=True)
+
+
+# ----------------------------------------------------------------- navigation and controls
+st.sidebar.markdown(f'<div class="brand-lockup"><span class="brand-mark">{T.lamp_svg(22)}</span>'
+                    '<span>CityLight<span style="display:block;font:600 .62rem DM Sans,sans-serif;color:#8294AC;letter-spacing:.09em;text-transform:uppercase">Monitoring</span></span></div>',
+                    unsafe_allow_html=True)
+VIEW_OPTIONS = ["Overview", "Lighting Network", "AI Insights", "Lamp Details", "System Health"]
+st.session_state.setdefault("view", "Overview")
+st.sidebar.radio("Workspace", VIEW_OPTIONS, key="view")
+st.sidebar.markdown('<div class="side-label">Data controls</div>', unsafe_allow_html=True)
+mode = st.sidebar.radio("Data mode", ["Replay", "Live"], help="Replay browses the offline dataset; Live reads gateway-ingested telemetry from data/telemetry.db.")
+if mode == "Replay":
+    show_truth = st.sidebar.toggle("Overlay demo fault labels", value=False,
+                                   help="Displays synthetic dataset ground truth for comparison. It is never used by the detector.")
+else:
+    show_truth = False
+span_label = st.sidebar.select_slider("Chart history", list(SPANS), value="6 h")
 span_h = SPANS[span_label]
 
 try:
     detector = get_detector()
     replay = get_replay() if (mode == "Replay" or D.DATASET_PATH.exists()) else None
 except D.DataError as exc:
-    if mode == "Replay" or "Model" in str(exc):
-        st.error(str(exc))
-        st.stop()
-    replay = None
+    st.error(str(exc))
+    st.stop()
 
-# ----------------------------------------------------------------- time control
+# ----------------------------------------------------------------- replay/live time controls
 playing_key = "playing"
 st.session_state.setdefault(playing_key, False)
 auto_key = "auto_refresh"
+inc = None
 
 if mode == "Replay":
     try:
@@ -190,7 +270,8 @@ if mode == "Replay":
         st.stop()
     devices = replay.devices
     st.session_state.setdefault("now", t_min)
-    st.session_state.setdefault("lamp", devices[0])
+    if devices:
+        st.session_state.setdefault("lamp", devices[0])
 
     def jump():
         i = st.session_state["incident"]
@@ -202,38 +283,39 @@ if mode == "Replay":
             hit = first_detection(row.device_id, int(row.start.timestamp()), int(row.end.timestamp()))
         except D.DataError:
             hit = None
-        # land 20 min after the first alert so the shaded band is visible; otherwise mid-incident
         t = (pd.Timestamp(hit, unit="s", tz="UTC") + pd.Timedelta(minutes=20)) if hit else row.start + dur * 0.75
         t = min(t, row.end + pd.Timedelta(minutes=30))
         st.session_state["now"] = min(t.to_pydatetime().replace(tzinfo=None), t_max)
         st.session_state["lamp"] = row.device_id
         st.session_state[playing_key] = False
+        st.session_state["view"] = "Lamp Details"
 
-    labels = {i: f"{r.device_id} · {D.FAULT_LABELS.get(r.fault, r.fault)} · {r.start:%d %b %H:%M}–{r.end:%H:%M}" for i, r in inc.iterrows()}
+    labels = {i: f"{r.device_id} · {D.FAULT_LABELS.get(r.fault, r.fault)} · {r.start:%d %b %H:%M}–{r.end:%H:%M}"
+              for i, r in inc.iterrows()}
     st.sidebar.selectbox("Jump to incident", list(labels), index=None, key="incident", format_func=labels.get,
-                         placeholder="Select a known fault episode", on_change=jump,
-                         help="Known fault episodes, derived from the fault_* label columns (demo only).")
+                         placeholder="Select a demo fault episode", on_change=jump,
+                         help="Known synthetic fault episodes from the Replay dataset.")
     step_min = STEPS[st.sidebar.selectbox("Playback speed", list(STEPS), index=1)]
     if st.session_state[playing_key]:
         nxt = st.session_state["now"] + timedelta(minutes=step_min)
         st.session_state["now"] = min(nxt, t_max)
         if nxt >= t_max:
             st.session_state[playing_key] = False
-    st.sidebar.slider("Playhead (UTC)", t_min, t_max, key="now", step=timedelta(minutes=5), format="DD MMM YYYY, HH:mm")
-    if st.sidebar.button("Pause" if st.session_state[playing_key] else "Play", width="stretch"):
+    st.sidebar.slider("Replay playhead (UTC)", t_min, t_max, key="now", step=timedelta(minutes=5), format="DD MMM YYYY, HH:mm")
+    if st.sidebar.button("Pause replay" if st.session_state[playing_key] else "Play replay", width="stretch"):
         st.session_state[playing_key] = not st.session_state[playing_key]
         st.rerun()
     now = pd.Timestamp(st.session_state["now"], tz="UTC")
     ref_time = now
 else:
     st.session_state.setdefault(auto_key, True)
-    st.sidebar.toggle("Auto-refresh (5 s)", key=auto_key)
-    if st.sidebar.button("Refresh now", width="stretch"):
+    st.sidebar.toggle("Auto-refresh every 5 s", key=auto_key)
+    if st.sidebar.button("Refresh live data", width="stretch"):
         live_window.clear()
     devices = replay.devices if replay else []
-    inc = None
+    ref_time = pd.Timestamp.now(tz="UTC")
 
-# ----------------------------------------------------------------- load window
+# ----------------------------------------------------------------- data window and current fleet state
 try:
     if mode == "Replay":
         raw_all, scored_all = replay_window(int(now.timestamp()), span_h, None)
@@ -241,10 +323,16 @@ try:
         scored_fleet = scored_all[scored_all["sample_time_utc"] > now - pd.Timedelta(hours=D.SCORE_HOURS)] if not scored_all.empty else scored_all
         locations = replay.locations
         totals = replay.fleet_totals(now)
+        snapshot_raw = (replay.df[replay.df["sample_time_utc"] <= now]
+                        .sort_values("sample_time_utc").groupby("device_id").tail(1))
     else:
-        raw_all, scored_all = live_window(span_h)
-        devices = sorted(raw_all["device_id"].unique())
-        now = raw_all["sample_time_utc"].max()
+        raw_history, scored_history = live_window(span_h)
+        now = raw_history["sample_time_utc"].max()
+        chart_cut = now - pd.Timedelta(hours=span_h)
+        raw_all = raw_history[raw_history["sample_time_utc"] >= chart_cut].reset_index(drop=True)
+        scored_all = scored_history[scored_history["sample_time_utc"] >= chart_cut].reset_index(drop=True) if not scored_history.empty else scored_history
+        snapshot_raw = D.live_inventory(D.DB_PATH)
+        devices = sorted(snapshot_raw["device_id"].unique())
         ref_time = pd.Timestamp.now(tz="UTC")
         cut = now - pd.Timedelta(hours=D.SCORE_HOURS)
         raw_fleet = raw_all[raw_all["sample_time_utc"] > cut]
@@ -254,123 +342,183 @@ try:
         n_rows = len(raw_fleet)
         base = n_rows * D.FULL_POWER_W * D.SAMPLE_SECONDS / 3600
         act = raw_fleet["actual_power_w"].sum() * D.SAMPLE_SECONDS / 3600
-        totals = {"power_w": float(lastw["actual_power_w"].sum()), "saved_kwh": (base - act) / 1000,
+        online_lastw = lastw[(ref_time - lastw["sample_time_utc"]) <= pd.Timedelta(minutes=2)]
+        totals = {"power_w": float(online_lastw["actual_power_w"].sum()), "saved_kwh": (base - act) / 1000,
                   "saved_pct": 100 * (base - act) / base if base else 0.0}
 except D.DataError as exc:
-    st.markdown(f'<div class="hero"><div class="brand">{T.lamp_svg(30)} AIoT Public Lighting</div>'
-                '<h1>Make Life <em>Brighter</em></h1></div>', unsafe_allow_html=True)
+    page_header("Lighting operations", "Fleet monitoring", mode, pd.Timestamp.now(tz="UTC"))
     (st.warning if mode == "Live" else st.error)(str(exc))
     st.stop()
 
-snap = D.fleet_snapshot(raw_fleet, scored_fleet, devices, locations, ref_time)
+snap = D.fleet_snapshot(snapshot_raw, scored_fleet, devices, locations, ref_time)
+if not snap.empty:
+    snap["status"] = snap.apply(lamp_status, axis=1)
 episodes = D.alert_episodes(scored_fleet)
-active_alerts = int(snap["alert"].sum())
+active_alerts = int(snap["alert"].sum()) if not snap.empty else 0
 if scored_fleet.empty:
-    st.info("Detector warming up: it needs about 20 minutes of history per lamp (40 samples at 30 s). "
-            "Keep the gateway and publisher running; alert status appears automatically.")
+    st.info("Detector warming up: each lamp needs about 20 minutes of history (41 samples on the 30-second grid) before it can be scored.")
 
-# ----------------------------------------------------------------- hero + KPIs
-st.markdown(
-    f'<div class="hero"><div class="lamp">{T.lamp_svg(120)}</div><div class="brand">{T.lamp_svg(26)} AIoT Public Lighting</div>'
-    '<h1>Make Life <em>Brighter</em></h1><p>Intelligent street lighting that senses, adapts and tells you the moment '
-    'something needs attention.</p></div>', unsafe_allow_html=True)
-st.caption(f"{'Replay' if mode == 'Replay' else 'Live'} · now = {now:%d %b %Y, %H:%M} UTC · detector scored on the trailing {D.SCORE_HOURS} h per lamp")
-saved_sub = f"vs. always 100 % ({D.FULL_POWER_W:.0f} W per lamp)"
-k = st.columns(4)
-k[0].markdown(kpi("Lamps online", f"{int(snap['online'].sum())} / {len(snap)}", "reporting in the last 2 min", "glow"), unsafe_allow_html=True)
-k[1].markdown(kpi("Active alerts", str(active_alerts), "lamps needing attention" if active_alerts else "all lamps healthy",
-                  "bad" if active_alerts else ""), unsafe_allow_html=True)
-k[2].markdown(kpi("Fleet power", f"{totals['power_w']:.0f} W", f"of {len(snap) * D.FULL_POWER_W:.0f} W at full output", "glow"), unsafe_allow_html=True)
-k[3].markdown(kpi("Energy saved", f"{totals['saved_kwh']:.1f} kWh", f"{totals['saved_pct']:.0f} % {saved_sub}", "glow"), unsafe_allow_html=True)
-
-# ----------------------------------------------------------------- fleet grid
-section("Fleet", "overview", "Latest reading and detector verdict for every lamp.")
-for start in range(0, len(snap), 5):
-    cols = st.columns(5)
-    for col, (_, r) in zip(cols, snap.iloc[start:start + 5].iterrows()):
-        col.markdown(lamp_card(r), unsafe_allow_html=True)
-
-# ----------------------------------------------------------------- charts
-section("Lamp", "telemetry", "Detected alert periods are shaded red-orange.")
-sel_default = st.session_state.get("lamp", devices[0] if devices else None)
-if sel_default not in devices:
+# Keep the selected lamp valid as the data mode/window changes.
+if st.session_state.get("lamp") not in devices:
     st.session_state["lamp"] = devices[0] if devices else None
-lamp = st.selectbox("Lamp", devices, key="lamp", label_visibility="collapsed") if devices else None
-if lamp and not raw_all.empty:
-    truth = None
-    if show_truth and mode == "Replay":
-        truth = get_incidents()
-    elif show_truth:
-        st.caption("True-fault overlay needs the offline dataset labels, which Live mode does not have.")
-    st.plotly_chart(lamp_chart(raw_all, scored_all, D.alert_episodes(scored_all), truth, lamp), width="stretch")
-else:
-    empty("No telemetry available for this window yet.")
 
-# ----------------------------------------------------------------- alerts
-section("Active", "alerts", f"Alert episodes in the trailing {D.SCORE_HOURS} h, newest first. “≥” means the episode began before the window.")
-if episodes.empty:
-    empty("No alerts in the current window. Every lamp is behaving as expected.")
-else:
-    st.markdown(alerts_table(episodes), unsafe_allow_html=True)
+view = st.session_state["view"]
 
-# ----------------------------------------------------------------- reliability
-section("Ingestion", "reliability", "Gateway delivery health: gaps, duplicates, restarts and out-of-order messages.")
-if mode == "Replay":
-    empty("Reliability metrics are <b>not available in replay mode</b>: they come from the gateway’s <code>ingestion_events</code> table. Switch to Live mode.")
-else:
-    try:
-        rel = D.reliability(D.DB_PATH)
-        c = st.columns(4)
-        for col, (lab, key) in zip(c, [("Gaps", "GAP"), ("Duplicates", "DUPLICATE"), ("Restarts", "RESTART"), ("Out of order", "OUT_OF_ORDER")]):
-            col.markdown(kpi(lab, str(rel["counts"][key]), "events recorded"), unsafe_allow_html=True)
-        if not rel["per_device"].empty:
-            st.dataframe(rel["per_device"], width="stretch")
-        if not rel["recent"].empty:
-            st.caption("Latest ingestion events")
-            st.dataframe(rel["recent"], width="stretch", hide_index=True)
-    except D.DataError as exc:
-        st.warning(str(exc))
+if view == "Overview":
+    page_header("Lighting operations", "Operational overview of the connected public-lighting fleet.", mode, now)
+    online_count = int(snap["online"].sum()) if not snap.empty else 0
+    offline_count = int((snap["status"] == "Offline").sum()) if not snap.empty else 0
+    full_power = len(snap) * D.FULL_POWER_W
+    k = st.columns(5)
+    k[0].markdown(kpi("Total lamps", str(len(snap)), "in the current fleet view"), unsafe_allow_html=True)
+    k[1].markdown(kpi("Online", f"{online_count} / {len(snap)}", "telemetry within 2 min", "glow"), unsafe_allow_html=True)
+    k[2].markdown(kpi("Offline", str(offline_count), "last telemetry is over 2 min old", "bad" if offline_count else ""), unsafe_allow_html=True)
+    k[3].markdown(kpi("Active AI detections", str(active_alerts), "latest score · check lamp freshness", "bad" if active_alerts else ""), unsafe_allow_html=True)
+    k[4].markdown(kpi("Fleet power", f"{totals['power_w']:.0f} W", f"online lamps only · nominal full output {full_power:.0f} W"), unsafe_allow_html=True)
+    saved_period = "since replay start" if mode == "Replay" else "estimated over the last 3 h of observed samples"
+    st.caption(f"Estimated energy saved: {totals['saved_kwh']:.1f} kWh ({totals['saved_pct']:.0f}% vs. a fixed {D.FULL_POWER_W:.0f} W/lamp baseline), {saved_period}.")
 
-# ----------------------------------------------------------------- model
-section("Detection", "model", "Offline evaluation of the hybrid detector (reports/ml/metrics.json).")
-M = D.load_metrics()
-if not M:
-    empty("`reports/ml/metrics.json` is missing or unreadable. Run the notebook to regenerate it.")
-else:
-    res = pd.DataFrame(M["results"]).T
-    deployed = "Rules + LDR flatline + run-length"
-    best = res.loc[deployed] if deployed in res.index else res.iloc[0]
-    left, right = st.columns([1, 1.25])
+    counts = snap["status"].value_counts().to_dict() if not snap.empty else {}
+    status_text = " &nbsp;·&nbsp; ".join(f"<b>{name}</b> {counts.get(name, 0)}" for name in ["Normal", "Anomalous", "Offline", "Unavailable"])
+    st.markdown(f'<div class="sec">Fleet status</div><div class="sec-sub">Detector-unavailable and no-data lamps are not counted as normal.</div><div class="expl">{status_text}</div>', unsafe_allow_html=True)
+
+    if not snap.empty:
+        priority = {"Anomalous": 0, "Offline": 1, "Unavailable": 2, "Normal": 3}
+        preview = snap.assign(_priority=snap["status"].map(priority)).sort_values(["_priority", "device_id"]).head(4).drop(columns="_priority")
+        st.markdown('<div class="sec">Lamp status</div>', unsafe_allow_html=True)
+        cols = st.columns(4)
+        for col, (_, row) in zip(cols, preview.iterrows()):
+            col.markdown(lamp_card(row), unsafe_allow_html=True)
+        if st.button("Open lighting network", key="overview_network"):
+            st.session_state["_pending_view"] = "Lighting Network"
+            st.rerun()
+    else:
+        empty("No lamp readings are available in this window.")
+
+    left, right = st.columns([1.25, 1])
     with left:
-        m = st.columns(3)
-        m[0].markdown(kpi("Precision", f"{best['precision']:.2f}", "", "glow"), unsafe_allow_html=True)
-        m[1].markdown(kpi("Recall", f"{best['recall']:.2f}", "", "glow"), unsafe_allow_html=True)
-        m[2].markdown(kpi("F1", f"{best['f1']:.2f}", f"episodes {best['episodes_detected']}", "glow"), unsafe_allow_html=True)
-        st.caption(f"Deployed configuration: {deployed}. {M.get('evaluation', '')}")
+        st.markdown('<div class="sec">Fleet power trend</div><div class="sec-sub">Sum of actual_power_w values observed at each sample time.</div>', unsafe_allow_html=True)
+        if not raw_all.empty:
+            st.plotly_chart(fleet_power_chart(raw_all), width="stretch", key="overview_power")
+        else:
+            empty("No power readings are available for this period.")
     with right:
-        st.markdown(
-            '<div class="expl"><b>How it works.</b> Each lamp reports light, motion, requested and actual brightness and power. '
-            '<b>Consistency rules</b> catch a lamp that is commanded on but dark, or draws more power than expected. '
-            'A <b>light-sensor flatline</b> check flags an LDR whose reading stops moving. '
-            'A <b>motion run-length</b> model learns how long a motion sensor normally stays high or low for each lamp and hour, '
-            'and flags runs far beyond that. The detector only learns from healthy data, and each lamp is judged on its own recent history.</div>',
-            unsafe_allow_html=True)
-    show = res[["precision", "recall", "f1", "false_alerts_per_lamp_day", "episodes_detected"]].rename(
-        columns={"false_alerts_per_lamp_day": "false alerts / lamp-day", "episodes_detected": "episodes"})
-    st.markdown("**Ablation: what each component adds**")
-    st.dataframe(show.style.format({"precision": "{:.3f}", "recall": "{:.3f}", "f1": "{:.3f}", "false alerts / lamp-day": "{:.3f}"}),
-                 width="stretch")
-    rbf = pd.DataFrame({k: {m_: v for m_, v in d.items() if m_ != "rows"} for k, d in M["recall_by_fault"].items()}).T
-    hm = go.Figure(go.Heatmap(z=rbf.values, x=list(rbf.columns), y=[D.FAULT_LABELS.get(i, i.replace("_", " ").title()) for i in rbf.index],
-                              colorscale=[[0, T.ESPRESSO_2], [.5, T.AMBER_DEEP], [1, T.CREAM]], zmin=0, zmax=1,
-                              text=[[f"{v:.2f}" for v in row] for row in rbf.values], texttemplate="%{text}",
-                              colorbar=dict(title="Recall")))
-    T.style_figure(hm, 330)
-    hm.update_layout(title=dict(text="Recall by fault type", font=dict(color=T.TAN, size=14)))
-    hm.update_xaxes(tickangle=-15)
-    st.plotly_chart(hm, width="stretch")
+        st.markdown('<div class="sec">Recent AI detections</div><div class="sec-sub">Select a detection row to inspect its lamp and telemetry.</div>', unsafe_allow_html=True)
+        recent_full = anomaly_table(episodes, snap, limit=5)
+        if recent_full.empty:
+            empty("No detector anomalies in the current 3-hour window.")
+        else:
+            recent = recent_full[["Lamp", "Diagnosis", "First detected (UTC)", "State", "Network status"]]
+            event = st.dataframe(recent, key="overview_anomalies", on_select="rerun", selection_mode="single-row", hide_index=True, width="stretch")
+            select_lamp_from_table(event, recent, "overview_anomalies")
 
-# ----------------------------------------------------------------- playback / auto refresh loop
+elif view == "Lighting Network":
+    page_header("Lighting network", "Search and filter lamps by current telemetry and detector availability.", mode, now)
+    query_col, status_col = st.columns([1.3, 1])
+    with query_col:
+        search = st.text_input("Search lamps", placeholder="Lamp ID or location", key="network_search")
+    with status_col:
+        status_filter = st.selectbox("Status", ["All", "Normal", "Anomalous", "Offline", "Unavailable"], key="network_status")
+    listing = snap.copy()
+    if search.strip():
+        mask = listing["device_id"].str.contains(search.strip(), case=False, na=False) | listing["location"].astype(str).str.contains(search.strip(), case=False, na=False)
+        listing = listing[mask]
+    if status_filter != "All":
+        listing = listing[listing["status"] == status_filter]
+    if listing.empty:
+        empty("No lamps match this search and status filter.")
+    else:
+        network_table = listing[["device_id", "location", "status", "online", "last_seen", "brightness", "power", "environment", "motion", "diagnosis"]].rename(columns={
+            "device_id": "Lamp", "location": "Location", "status": "Status", "online": "Online now", "last_seen": "Last telemetry (UTC)",
+            "brightness": "Brightness (%)", "power": "Power (W)", "environment": "Ambient", "motion": "Motion", "diagnosis": "Detector result"})
+        network_table["Detector result"] = listing.apply(
+            lambda r: ("Last result · " if r["status"] == "Offline" else "") + D.DIAGNOSIS_TEXT.get(r["diagnosis"], r["diagnosis"])
+            if r["scored"] else "Unavailable / warming up", axis=1).values
+        event = st.dataframe(network_table, key="network_lamps", on_select="rerun", selection_mode="single-row", hide_index=True, width="stretch")
+        select_lamp_from_table(event, network_table, "network_lamps")
+        st.caption("Select a row to open that lamp’s details. Online means a reading was received within the last two minutes.")
+
+elif view == "AI Insights":
+    page_header("AI insights", "Anomaly episodes raised by the existing detector; detections are not confirmation of physical faults.", mode, now)
+    st.markdown(kpi("Active AI detections", str(active_alerts), "latest score in the trailing 3 h · check network status"), unsafe_allow_html=True)
+    insights = anomaly_table(episodes, snap)
+    if insights.empty:
+        empty("No detector anomalies were recorded in the current 3-hour scoring window.")
+    else:
+        st.caption("Episodes are grouped from consecutive detector alerts with the same diagnosis. Active means the last scored row still flags the episode. No confidence score or severity is generated by this detector.")
+        event = st.dataframe(insights, key="ai_anomalies", on_select="rerun", selection_mode="single-row", hide_index=True, width="stretch")
+        select_lamp_from_table(event, insights, "ai_anomalies")
+
+elif view == "Lamp Details":
+    page_header("Lamp details", "Current readings, detector state, and history for one lamp.", mode, now)
+    if not devices:
+        empty("No lamp data is available in this window.")
+    else:
+        lamp = st.selectbox("Lamp", devices, key="lamp")
+        current = snap.loc[snap["device_id"] == lamp].iloc[0]
+        detector_value = ("Anomaly detected" if current["alert"] else "No anomaly detected") if current["scored"] else "Unavailable"
+        detector_state = (D.DIAGNOSIS_TEXT.get(current["diagnosis"], current["diagnosis"]) if current["scored"] else
+                          "Warming up or no scored history")
+        if current["status"] == "Offline" and current["scored"]:
+            detector_state = f"Last result · {detector_state}"
+        values = st.columns(5)
+        values[0].markdown(kpi("Network status", current["status"], "2-minute freshness rule"), unsafe_allow_html=True)
+        values[1].markdown(kpi("Latest detector result", detector_value, detector_state), unsafe_allow_html=True)
+        values[2].markdown(kpi("Brightness", f"{current['brightness']:.0f} %" if pd.notna(current["brightness"]) else "—", "actual brightness"), unsafe_allow_html=True)
+        values[3].markdown(kpi("Power", f"{current['power']:.1f} W" if pd.notna(current["power"]) else "—", "actual power reading"), unsafe_allow_html=True)
+        values[4].markdown(kpi("Last telemetry", f"{current['last_seen']:%H:%M:%S}" if pd.notna(current["last_seen"]) else "—", "UTC"), unsafe_allow_html=True)
+        st.caption(f"Ambient: {current['environment'] if pd.notna(current['environment']) else 'Unavailable'} · Motion: {'Unavailable' if pd.isna(current['motion']) else 'Detected' if current['motion'] else 'None'} · Detector diagnosis is a model output, not a confirmed physical fault.")
+        lamp_raw = raw_all[raw_all["device_id"] == lamp]
+        if lamp_raw.empty:
+            empty("No telemetry is available for this lamp in the selected chart window.")
+        else:
+            truth = get_incidents() if show_truth and mode == "Replay" else None
+            st.plotly_chart(lamp_chart(raw_all, scored_all, D.alert_episodes(scored_all), truth, lamp), width="stretch", key="lamp_history")
+        lamp_episodes = D.alert_episodes(scored_all)
+        lamp_episodes = lamp_episodes[lamp_episodes["device_id"] == lamp]
+        st.markdown('<div class="sec">Detection history</div><div class="sec-sub">Detector episodes in the selected chart window.</div>', unsafe_allow_html=True)
+        if lamp_episodes.empty:
+            if not current["scored"]:
+                empty("No detection history is available yet; the detector may still be warming up.")
+            else:
+                empty("No detector anomaly episodes for this lamp in the selected window.")
+        else:
+            history = pd.DataFrame({"Diagnosis": lamp_episodes["diagnosis"].map(lambda d: D.DIAGNOSIS_TEXT.get(d, d)),
+                                    "First detected (UTC)": lamp_episodes["since"], "Last flagged (UTC)": lamp_episodes["until"],
+                                    "Duration": lamp_episodes["duration"].map(fmt_dur),
+                                    "State": lamp_episodes["active"].map({True: "Active", False: "Resolved"})})
+            st.dataframe(history, hide_index=True, width="stretch")
+
+else:  # System Health
+    page_header("System health", "Gateway telemetry freshness and ingestion reliability.", mode, now)
+    if mode == "Replay":
+        empty("Ingestion reliability is available in Live mode only. Replay controls the dataset playhead and has no gateway event history.")
+    else:
+        latest = raw_all["sample_time_utc"].max() if not raw_all.empty else pd.NaT
+        st.caption("No separate gateway heartbeat is stored; latest received telemetry is the available freshness signal.")
+        if pd.notna(latest):
+            st.markdown(f'<div class="expl"><b>Latest telemetry in view:</b> {latest:%d %b %Y, %H:%M:%S} UTC</div>', unsafe_allow_html=True)
+        else:
+            st.markdown('<div class="expl">No telemetry timestamp is available.</div>', unsafe_allow_html=True)
+        try:
+            rel = D.reliability(D.DB_PATH)
+            st.caption("Event counters cover all records in the ingestion_events table; they are not limited to the chart window.")
+            c = st.columns(4)
+            for col, (label, key) in zip(c, [("Gaps", "GAP"), ("Duplicates", "DUPLICATE"), ("Restarts", "RESTART"), ("Out of order", "OUT_OF_ORDER")]):
+                col.markdown(kpi(label, str(rel["counts"][key]), "recorded events"), unsafe_allow_html=True)
+            with st.expander("Troubleshooting details"):
+                if not rel["per_device"].empty:
+                    st.markdown("**Event counts by lamp**")
+                    st.dataframe(rel["per_device"], width="stretch")
+                if not rel["recent"].empty:
+                    st.markdown("**Most recent ingestion events**")
+                    st.dataframe(rel["recent"], width="stretch", hide_index=True)
+                if rel["recent"].empty:
+                    st.caption("No ingestion events have been recorded.")
+        except D.DataError as exc:
+            st.warning(str(exc))
+
+# ----------------------------------------------------------------- refresh loops
 if mode == "Replay" and st.session_state[playing_key]:
     time.sleep(1.0)
     st.rerun()
