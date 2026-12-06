@@ -1,6 +1,8 @@
 
 import math
 
+from src.security import DEVICE_ID_RE
+
 REQUIRED_FIELDS = {
     "device_id",
     "boot_id",
@@ -53,7 +55,7 @@ def validate_telemetry(data):
         return False, f"Missing fields: {sorted(missing_fields)}"
 
     # Device identification
-    if not isinstance(data["device_id"], str) or not data["device_id"].strip():
+    if not isinstance(data["device_id"], str) or not DEVICE_ID_RE.match(data["device_id"]):
         return False, "Invalid device_id"
 
     # Integer fields

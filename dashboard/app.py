@@ -15,10 +15,12 @@ import streamlit as st
 from plotly.subplots import make_subplots
 
 from dashboard import data as D
+from dashboard.auth import require_login
 from dashboard import theme as T
 
 st.set_page_config(page_title="AIoT Public Lighting", layout="wide")
 T.inject_css()
+require_login()
 
 SPANS = {"3 h": 3, "6 h": 6, "12 h": 12, "24 h": 24}
 STEPS = {"5 min / tick": 5, "15 min / tick": 15, "30 min / tick": 30, "60 min / tick": 60}

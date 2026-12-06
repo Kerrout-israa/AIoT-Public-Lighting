@@ -146,7 +146,7 @@ def load_live(db_path: Path, hours: float) -> pd.DataFrame:
     """Last `hours` of telemetry, binned to the detector's 30 s sampling grid."""
     if not db_path.exists():
         raise DataError(f"Live database not found at `{db_path.relative_to(ROOT)}`. Start the gateway "
-                        "(`python src/gateway.py`) and the lamp publishers, or switch to Replay mode.")
+                        "(`python -m src.gateway`) and the lamp publishers, or switch to Replay mode.")
     try:
         con = _connect(db_path)
         try:

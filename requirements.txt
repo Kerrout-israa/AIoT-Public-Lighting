@@ -11,3 +11,7 @@ jupyter
 # Dashboard
 streamlit>=1.50
 plotly>=5.20
+
+# Security
+cryptography>=42
+pytest

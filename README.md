@@ -24,6 +24,7 @@ that reproduces the same firmware behaviour for ten additional lamps.
 - [Data storage](#data-storage)
 - [Reliability tracking](#reliability-tracking)
 - [Fault injection](#fault-injection)
+- [Security](#security)
 - [Tests](#tests)
 - [Configuration and secrets](#configuration-and-secrets)
 - [Notes and limitations](#notes-and-limitations)
@@ -170,7 +171,7 @@ Publishes one message per virtual lamp every 5 seconds on
 ### 3. Gateway
 
 ```bash
-python src/gateway.py
+python -m src.gateway
 ```
 
 Subscribes to `lighting/v1/<lab>/+/telemetry`, validates and stores messages,
@@ -425,10 +426,94 @@ PYTHONPATH=. python tests/test_validator.py
 day/night behaviour, reproducibility and reboot semantics.
 `test_validator.py` checks that malformed payloads are rejected.
 
+## Security
+
+The project adds a security layer on top of the original design (details and limitations: [SECURITY.md](SECURITY.md)).
+
+| Mechanism | What it does |
+|---|---|
+| Device authentication | Every telemetry message carries an HMAC-SHA256 signature made with a per-device key; the gateway rejects unsigned, forged, tampered, spoofed-topic and revoked messages |
+| MQTT over TLS | Certificate and hostname verification are always on (default port 8883) |
+| Private broker option | `deploy/mosquitto/`: username/password per role and topic ACLs, no anonymous access |
+| Dashboard | HTTPS launcher and a login with a scrypt-hashed password and lockout |
+| Data protection | Secrets only in `.env`, log redaction, input/size/rate limits, audit table of rejected messages |
+| Privacy | Data minimisation, 30-day retention with a purge command |
+
+> The default public broker (`broker.emqx.io`) is encrypted by TLS but **not access controlled**. Use the private Mosquitto broker for real access control.
+
+### Setup from scratch
+
+```bash
+python -m venv .venv
+# Windows (PowerShell):  .venv\Scripts\Activate.ps1
+# Linux / macOS:         source .venv/bin/activate
+pip install -r requirements.txt
+
+# 1. Generate .env with random secrets and a hashed dashboard password
+python scripts/security_setup.py init-env            # add --local-broker for a private Mosquitto
+
+# 2. Development TLS certificates (certs/ is git-ignored)
+python scripts/generate_dev_certs.py
+```
+
+**Option A, public broker (default).** Nothing else to configure.
+
+**Option B, private Mosquitto broker** (install Mosquitto from https://mosquitto.org/download/):
+
+```bash
+python scripts/security_setup.py init-env --local-broker --force
+python scripts/security_setup.py mosquitto-passwd
+mosquitto -c deploy/mosquitto/mosquitto.conf          # run from the project root
+```
+
+On Linux, Mosquitto drops privileges and must be able to read `certs/server.key`.
+
+### Run
+
+```bash
+python -m src.gateway                  # terminal 1
+python fleet_publisher.py              # terminal 2 (signs every message)
+python scripts/run_dashboard.py        # terminal 3: https://localhost:8501
+```
+
+The browser warns about the development certificate until you trust `certs/ca.crt`.
+Dashboard login: user `admin` (or `DASHBOARD_USER`) and the password chosen in `init-env`.
+
+**ESP32 / Wokwi:** print the device key with `python scripts/security_setup.py device-key lamp-01` and paste it locally into `DEVICE_KEY_HEX` in `wokwi/sketch.ino` (never commit it). The sketch change has not been run in Wokwi; see SECURITY.md.
+
+### Run the security tests
+
+```bash
+python -m pytest tests/test_security.py tests/test_gateway_security.py tests/test_dashboard_auth.py
+python -m pytest tests/test_mqtt_tls_integration.py   # needs Mosquitto installed, otherwise skipped
+python -m pytest                                       # whole suite
+```
+
+### Verify manually
+
+```bash
+# Unsigned message must be rejected (gateway log: REJECTED ... missing_or_malformed_signature)
+mosquitto_pub -h localhost -p 8883 --cafile certs/ca.crt -u fleet-publisher -P <MQTT_PUBLISHER_PASSWORD> \
+  -t lighting/v1/constantine-lab-7f3a/lamp-02/telemetry -m '{"device_id":"lamp-02"}'
+# Anonymous connection must be refused
+mosquitto_pub -h localhost -p 8883 --cafile certs/ca.crt -t lighting/v1/constantine-lab-7f3a/lamp-02/telemetry -m x
+# Audit trail of rejected messages
+python -c "import sqlite3; print(sqlite3.connect('data/telemetry.db').execute('select * from security_events').fetchall())"
+# Dashboard certificate check
+curl --cacert certs/ca.crt https://localhost:8501/_stcore/health
+```
+
+### Data retention
+
+```bash
+python scripts/security_setup.py purge            # deletes rows older than DATA_RETENTION_DAYS (default 30)
+```
+
 ## Configuration and secrets
 
-- `.env` holds local credentials (broker settings, optional ThingSpeak write
-  key) and is **ignored by git**.
+- `.env` holds local credentials (broker settings, device master key, dashboard
+  password hash, optional ThingSpeak write key) and is **ignored by git**; generate it with
+  `python scripts/security_setup.py init-env`.
 - `.env.example` documents the expected variables with placeholder values.
 - Databases (`*.db`), logs, virtual environments and editor settings are also
   ignored.
