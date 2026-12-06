@@ -169,6 +169,34 @@ def load_live(db_path: Path, hours: float) -> pd.DataFrame:
     return df
 
 
+def live_inventory(db_path: Path) -> pd.DataFrame:
+    """Latest known telemetry row per device, including devices absent from the current chart window."""
+    if not db_path.exists():
+        raise DataError(f"Live database not found at `{db_path.relative_to(ROOT)}`.")
+    query = (
+        "SELECT t.device_id, t.received_at, t.light_adc, t.environment, t.motion, "
+        "t.requested_brightness_pct, t.actual_brightness_pct, t.expected_power_w, t.actual_power_w "
+        "FROM telemetry AS t JOIN (SELECT device_id, MAX(received_at) AS latest "
+        "FROM telemetry GROUP BY device_id) AS latest "
+        "ON t.device_id = latest.device_id AND t.received_at = latest.latest"
+    )
+    try:
+        con = _connect(db_path)
+        try:
+            df = pd.read_sql_query(query, con)
+        finally:
+            con.close()
+    except (sqlite3.Error, pd.errors.DatabaseError) as exc:
+        raise DataError(f"The latest device readings could not be read ({exc}).") from exc
+    if df.empty:
+        return pd.DataFrame(columns=_SCORE_COLS)
+    df["received_at"] = pd.to_datetime(df["received_at"], utc=True, format="ISO8601")
+    df["sample_time_utc"] = df["received_at"].dt.floor(f"{SAMPLE_SECONDS}s")
+    df = df.drop(columns="received_at").sort_values(["device_id", "sample_time_utc"]).reset_index(drop=True)
+    df["motion"] = df["motion"].astype(bool)
+    return df
+
+
 def reliability(db_path: Path) -> dict:
     """Counts of ingestion events by type, per device, plus the latest events."""
     if not db_path.exists():
@@ -240,10 +268,11 @@ def fleet_snapshot(raw: pd.DataFrame, scored: pd.DataFrame, devices: list[str], 
             "device_id": dev,
             "location": locations.get(dev) or (r["location_type"] if r is not None and "location_type" in r else "n/a"),
             "online": r is not None and (ref - r["sample_time_utc"]) <= pd.Timedelta(minutes=2),
+            "last_seen": r["sample_time_utc"] if r is not None else pd.NaT,
             "brightness": float(r["actual_brightness_pct"]) if r is not None else np.nan,
             "power": float(r["actual_power_w"]) if r is not None else np.nan,
             "environment": r["environment"] if r is not None else "n/a",
-            "motion": bool(r["motion"]) if r is not None else False,
+            "motion": bool(r["motion"]) if r is not None else None,
             "scored": s is not None,
             "alert": bool(s["alert"]) if s is not None else False,
             "diagnosis": s["diagnosis"] if s is not None else "no_data",
