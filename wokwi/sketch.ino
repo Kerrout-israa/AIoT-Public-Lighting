@@ -18,6 +18,7 @@
 #include <WiFi.h>
 #include <PubSubClient.h>
 #include <esp_system.h>
+#include <mbedtls/md.h>   // HMAC-SHA256 message signing
 
 unsigned long sequenceNumber = 0;
 
@@ -36,12 +37,37 @@ const char* WIFI_PASSWORD = "";
 
 // MQTT broker configuration
 const char* MQTT_SERVER = "broker.emqx.io";
-const int MQTT_PORT = 1883;
+// Transport security. Wokwi's simulator is the reason TLS defaults to OFF here:
+// set USE_TLS to 1 on real hardware (or if your Wokwi setup supports it) and paste the CA certificate.
+#define USE_TLS 0
+#if USE_TLS
+const int MQTT_PORT = 8883;
+#else
+const int MQTT_PORT = 1883;   // UNENCRYPTED: simulator / development only
+#endif
+
+// Device credentials. NEVER commit real values: fill them locally from
+//   python scripts/security_setup.py device-key lamp-01     -> DEVICE_KEY_HEX
+//   MQTT_LAMP01_PASSWORD in your .env                         -> MQTT_PASSWORD
+// (MQTT credentials are only enforced by a private broker; the public EMQX broker ignores them.)
+const char* MQTT_USERNAME = "";
+const char* MQTT_PASSWORD = "";
+const char* DEVICE_KEY_HEX = "REPLACE_WITH_DEVICE_KEY_HEX";   // 64 hex chars = 32-byte HMAC key
 
 // Unique client identifier
 const char* MQTT_CLIENT_ID = "lamp-01-wokwi-a7f3";
 
+#if USE_TLS
+#include <WiFiClientSecure.h>
+WiFiClientSecure espClient;
+const char* CA_CERT = R"EOF(
+-----BEGIN CERTIFICATE-----
+PASTE_CA_CERTIFICATE_HERE
+-----END CERTIFICATE-----
+)EOF";
+#else
 WiFiClient espClient;
+#endif
 PubSubClient mqttClient(espClient);
 
 //MQTT Topic
@@ -136,12 +162,45 @@ void connectWiFi() {
 void connectMQTT() {
   Serial.print("Connecting to MQTT broker...");
 
-  if (mqttClient.connect(MQTT_CLIENT_ID)) {
+  bool hasCredentials = strlen(MQTT_USERNAME) > 0;
+  bool connected = hasCredentials
+    ? mqttClient.connect(MQTT_CLIENT_ID, MQTT_USERNAME, MQTT_PASSWORD)
+    : mqttClient.connect(MQTT_CLIENT_ID);
+
+  if (connected) {
     Serial.println("Connected!");
   } else {
     Serial.print("Failed, state = ");
     Serial.println(mqttClient.state());
   }
+}
+
+// Appends "sig" = HMAC-SHA256(device key, JSON text) as the last field of the JSON object.
+// The gateway recomputes the HMAC over the text before ',"sig":"' (plus the closing brace).
+bool signPayload(char* buf, size_t len, size_t capacity) {
+  if (len == 0 || buf[len - 1] != '}' || len + 80 > capacity) return false;
+  if (strlen(DEVICE_KEY_HEX) != 64) return false;
+
+  uint8_t key[32];
+  for (int i = 0; i < 32; i++) {
+    char byteStr[3] = { DEVICE_KEY_HEX[2 * i], DEVICE_KEY_HEX[2 * i + 1], 0 };
+    key[i] = (uint8_t)strtoul(byteStr, nullptr, 16);
+  }
+
+  uint8_t mac[32];
+  mbedtls_md_context_t ctx;
+  mbedtls_md_init(&ctx);
+  mbedtls_md_setup(&ctx, mbedtls_md_info_from_type(MBEDTLS_MD_SHA256), 1);
+  mbedtls_md_hmac_starts(&ctx, key, sizeof(key));
+  mbedtls_md_hmac_update(&ctx, (const unsigned char*)buf, len);
+  mbedtls_md_hmac_finish(&ctx, mac);
+  mbedtls_md_free(&ctx);
+
+  char hex[65];
+  for (int i = 0; i < 32; i++) sprintf(hex + 2 * i, "%02x", mac[i]);
+
+  int n = snprintf(buf + len - 1, capacity - (len - 1), ",\"sig\":\"%s\"}", hex);
+  return n > 0;
 }
 
 void publishTelemetry(JsonDocument& doc) {
@@ -150,9 +209,15 @@ void publishTelemetry(JsonDocument& doc) {
     return;
   }
 
-  char payload[512];
+  char payload[640];
 
   size_t length = serializeJson(doc, payload, sizeof(payload));
+
+  if (!signPayload(payload, length, sizeof(payload))) {
+    Serial.println("Could not sign payload (check DEVICE_KEY_HEX). Message dropped.");
+    return;
+  }
+  length = strlen(payload);
 
   Serial.print("JSON size: ");
   Serial.println(length);
@@ -183,8 +248,11 @@ void setup() {
   Serial.println(bootId);
   connectWiFi();
 
+#if USE_TLS
+  espClient.setCACert(CA_CERT);   // verifies the broker certificate
+#endif
   mqttClient.setServer(MQTT_SERVER, MQTT_PORT);
-  mqttClient.setBufferSize(512);
+  mqttClient.setBufferSize(640);
 
   connectMQTT();
   pinMode(LDR_PIN, INPUT);

@@ -3,13 +3,18 @@ import json
 
 import paho.mqtt.client as mqtt
 
-# MQTT configuration
-BROKER = "broker.emqx.io"
-PORT = 1883
+from src import config
+from src.mqtt_client import create_client
 
-TOPIC = "lighting/v1/constantine-lab-7f3a/lamp-01/telemetry"
+# MQTT configuration (values come from .env, see .env.example)
+SETTINGS = config.mqtt_settings()
+BROKER = SETTINGS.host
+PORT = SETTINGS.port
 
-CLIENT_ID = "python-gateway-lamp-a7f3"
+TOPIC = f"{SETTINGS.base_topic}/lamp-01/telemetry"
+
+# Must differ from the gateway's id: the broker disconnects clients that share an id.
+CLIENT_ID = "python-debug-subscriber-a7f3"
 
 
 def on_connect(client, userdata, flags, reason_code, properties):
@@ -35,10 +40,7 @@ def on_message(client, userdata, message):
         print(f"Invalid message: {error}")
 
 
-client = mqtt.Client(
-    mqtt.CallbackAPIVersion.VERSION2,
-    client_id=CLIENT_ID
-)
+client = create_client("subscriber", CLIENT_ID)
 
 client.on_connect = on_connect
 client.on_message = on_message

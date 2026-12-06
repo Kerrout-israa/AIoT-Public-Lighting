@@ -5,14 +5,18 @@ from datetime import datetime, timezone
 
 import paho.mqtt.client as mqtt
 
+from src import config
+from src.mqtt_client import create_client
+from src.security import configure_logging, derive_device_key, parse_master_key, sign_payload
 from src.simulation.fleet import FleetSimulator
 
-# MQTT configuration
-BROKER = "broker.emqx.io"
-PORT = 1883
+# MQTT configuration (values come from .env, see .env.example)
+SETTINGS = config.mqtt_settings()
+BROKER = SETTINGS.host
+PORT = SETTINGS.port
 CLIENT_ID = "python-fleet-publisher-a7f3"
 
-BASE_TOPIC = "lighting/v1/constantine-lab-7f3a"
+BASE_TOPIC = SETTINGS.base_topic
 
 # Publish interval for the entire fleet
 PUBLISH_INTERVAL = 5
@@ -29,11 +33,10 @@ def on_connect(client, userdata, flags, reason_code, properties):
 
 
 def main():
-    client = mqtt.Client(
-        mqtt.CallbackAPIVersion.VERSION2,
-        client_id=CLIENT_ID,
-    )
+    configure_logging()
+    master = parse_master_key(config.gateway_security().master_key_hex)
 
+    client = create_client("publisher", CLIENT_ID)
     client.on_connect = on_connect
 
     print("Connecting to MQTT broker...")
@@ -65,7 +68,10 @@ def main():
                 device_id = message["device_id"]
 
                 topic = f"{BASE_TOPIC}/{device_id}/telemetry"
-                payload = json.dumps(message)
+                payload = sign_payload(
+                    json.dumps(message, separators=(",", ":")),
+                    derive_device_key(master, device_id),
+                )
 
                 result = client.publish(
                     topic,

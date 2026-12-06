@@ -489,5 +489,77 @@ def process_telemetry(data, topic, raw_payload):
         connection.close()
 
 
+# --------------------------------------------------------------------------- security
+def ensure_security_schema():
+    """Create the audit table for rejected messages and restrict file permissions."""
+    import os
+
+    DATABASE_PATH.parent.mkdir(parents=True, exist_ok=True)
+    connection = sqlite3.connect(DATABASE_PATH)
+
+    try:
+        connection.execute("""
+            CREATE TABLE IF NOT EXISTS security_events (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                occurred_at TEXT NOT NULL,
+                device_id TEXT,
+                topic TEXT,
+                reason TEXT NOT NULL
+            )
+        """)
+        connection.commit()
+    finally:
+        connection.close()
+
+    try:
+        os.chmod(DATABASE_PATH, 0o600)  # owner-only (no effect on Windows)
+    except OSError:
+        pass
+
+
+def record_security_event(device_id, topic, reason):
+    """Audit a rejected message. Never stores the payload, only bounded, sanitised metadata."""
+    connection = sqlite3.connect(DATABASE_PATH)
+
+    try:
+        connection.execute(
+            "INSERT INTO security_events (occurred_at, device_id, topic, reason) VALUES (?, ?, ?, ?)",
+            (datetime.now(timezone.utc).isoformat(), device_id, topic, reason),  # noqa: UP017
+        )
+        connection.commit()
+    finally:
+        connection.close()
+
+
+def purge_older_than(days):
+    """Data retention: delete records older than `days`. Returns rows deleted per table."""
+    from datetime import timedelta
+
+    if days < 1:
+        raise ValueError("days must be >= 1")
+
+    cutoff = (datetime.now(timezone.utc) - timedelta(days=days)).isoformat()  # noqa: UP017
+    targets = {
+        "telemetry": "received_at",
+        "ingestion_events": "occurred_at",
+        "security_events": "occurred_at",
+        "device_sessions": "last_seen_at",
+    }
+    deleted = {}
+    connection = sqlite3.connect(DATABASE_PATH)
+
+    try:
+        existing = {r[0] for r in connection.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        for table, column in targets.items():
+            if table in existing:
+                cursor = connection.execute(f"DELETE FROM {table} WHERE {column} < ?", (cutoff,))  # noqa: S608
+                deleted[table] = cursor.rowcount
+        connection.commit()
+    finally:
+        connection.close()
+
+    return deleted
+
+
 if __name__ == "__main__":
     initialize_database()
