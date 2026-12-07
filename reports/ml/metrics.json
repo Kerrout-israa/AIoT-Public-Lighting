@@ -1,130 +1,2675 @@
 {
-  "status": "OUTDATED: prior bidirectional blocked CV; Nov 18-28 was already analyzed and is not an untouched holdout",
-  "evaluation": "Prior 2-fold blocked time-series CV, split 2026-11-18 00:00:00+00:00; obsolete for forward-only estimates, with prior analysis of the current retest interval",
-  "config": {
-    "window": 40,
-    "smooth": 20,
-    "run_margin": 3.0,
-    "pir_if_in_final_alert": false
-  },
-  "results": {
-    "Rules only (actuator)": {
-      "precision": 1.0,
-      "recall": 0.2432,
-      "f1": 0.3913,
-      "false_positive_rate": 0.0,
-      "tp": 887,
-      "fp": 0,
-      "tn": 512600,
-      "fn": 2760,
-      "false_alerts_per_lamp_day": 0.0,
-      "episodes_detected": "3/9"
-    },
-    "Isolation Forest only (PIR)": {
-      "precision": 0.1971,
-      "recall": 0.2018,
-      "f1": 0.1994,
-      "false_positive_rate": 0.0058,
-      "tp": 736,
-      "fp": 2998,
-      "tn": 509602,
-      "fn": 2911,
-      "false_alerts_per_lamp_day": 0.6672,
-      "episodes_detected": "3/9"
-    },
-    "Rules + LDR flatline + run-length": {
-      "precision": 0.9593,
-      "recall": 0.867,
-      "f1": 0.9108,
-      "false_positive_rate": 0.0003,
-      "tp": 3162,
-      "fp": 134,
-      "tn": 512466,
-      "fn": 485,
-      "false_alerts_per_lamp_day": 0.0389,
-      "episodes_detected": "9/9"
-    },
-    "Final + Isolation Forest": {
-      "precision": 0.5026,
-      "recall": 0.8676,
-      "f1": 0.6365,
-      "false_positive_rate": 0.0061,
-      "tp": 3164,
-      "fp": 3131,
-      "tn": 509469,
-      "fn": 483,
-      "false_alerts_per_lamp_day": 0.7006,
-      "episodes_detected": "9/9"
+  "status": "Forward-only chronological retest; the November 18-28 interval was previously analyzed and is not an untouched holdout.",
+  "validation": {
+    "train_end_exclusive": "2026-11-14 00:00:00+00:00",
+    "end_exclusive": "2026-11-18 00:00:00+00:00",
+    "minimum_history_minutes_not_scored": 180,
+    "selected_run_margin": 3.0,
+    "margin_sensitivity": {
+      "1.5": {
+        "precision": 0.4128,
+        "recall": 0.9472,
+        "f1": 0.575,
+        "false_positive_rate": 0.0127,
+        "tp": 1023,
+        "fp": 1455,
+        "tn": 112665,
+        "fn": 57,
+        "false_alerts_per_lamp_day": 1.1501
+      },
+      "2.0": {
+        "precision": 0.7705,
+        "recall": 0.9417,
+        "f1": 0.8475,
+        "false_positive_rate": 0.0027,
+        "tp": 1017,
+        "fp": 303,
+        "tn": 113817,
+        "fn": 63,
+        "false_alerts_per_lamp_day": 0.475
+      },
+      "3.0": {
+        "precision": 0.9931,
+        "recall": 0.9306,
+        "f1": 0.9608,
+        "false_positive_rate": 0.0001,
+        "tp": 1005,
+        "fp": 7,
+        "tn": 114113,
+        "fn": 75,
+        "false_alerts_per_lamp_day": 0.075
+      },
+      "4.0": {
+        "precision": 0.999,
+        "recall": 0.9194,
+        "f1": 0.9576,
+        "false_positive_rate": 0.0,
+        "tp": 993,
+        "fp": 1,
+        "tn": 114119,
+        "fn": 87,
+        "false_alerts_per_lamp_day": 0.025
+      }
     }
   },
-  "recall_by_fault": {
-    "lamp": {
-      "Rules only (actuator)": 1.0,
-      "Isolation Forest only (PIR)": 0.0,
-      "Rules + LDR flatline + run-length": 1.0,
-      "Final + Isolation Forest": 1.0,
-      "rows": 527
+  "chronological_retest": {
+    "start_inclusive": "2026-11-18 00:00:00+00:00",
+    "end_exclusive": "2026-11-28 00:00:00+00:00",
+    "holdout_status": "Previously analyzed in earlier experiments; not an untouched holdout.",
+    "minimum_history_minutes_not_scored": 180,
+    "row_metrics": {
+      "precision": 0.95246717971933,
+      "recall": 0.834920634920635,
+      "f1": 0.889828716430535,
+      "false_positive_rate": 0.00036826599326599327,
+      "tp": 2104,
+      "fp": 105,
+      "tn": 285015,
+      "fn": 416,
+      "false_alerts_per_lamp_day": 0.05000173617139484
     },
-    "ldr": {
-      "Rules only (actuator)": 0.0,
-      "Isolation Forest only (PIR)": 0.042,
-      "Rules + LDR flatline + run-length": 0.95,
-      "Final + Isolation Forest": 0.95,
-      "rows": 1560
-    },
-    "multiple": {
-      "Rules only (actuator)": 1.0,
-      "Isolation Forest only (PIR)": 0.0,
-      "Rules + LDR flatline + run-length": 1.0,
-      "Final + Isolation Forest": 1.0,
-      "rows": 360
-    },
-    "pir_stuck_high": {
-      "Rules only (actuator)": 0.0,
-      "Isolation Forest only (PIR)": 0.931,
-      "Rules + LDR flatline + run-length": 0.935,
-      "Final + Isolation Forest": 0.938,
-      "rows": 720
-    },
-    "pir_stuck_low": {
-      "Rules only (actuator)": 0.0,
-      "Isolation Forest only (PIR)": 0.0,
-      "Rules + LDR flatline + run-length": 0.25,
-      "Final + Isolation Forest": 0.25,
-      "rows": 480
-    }
+    "recall_by_fault": [
+      {
+        "fault_type": "lamp",
+        "rows": 480,
+        "recall": 1.0
+      },
+      {
+        "fault_type": "ldr",
+        "rows": 840,
+        "recall": 0.954
+      },
+      {
+        "fault_type": "multiple",
+        "rows": 360,
+        "recall": 1.0
+      },
+      {
+        "fault_type": "pir_stuck_high",
+        "rows": 360,
+        "recall": 0.953
+      },
+      {
+        "fault_type": "pir_stuck_low",
+        "rows": 480,
+        "recall": 0.25
+      }
+    ],
+    "episodes": [
+      {
+        "device_id": "lamp-06",
+        "fault_type": "pir_stuck_low",
+        "start": "2026-11-18 04:00:00+00:00",
+        "duration_min": 240.0,
+        "observable": true,
+        "rows_alerted_pct": 25.0,
+        "detected": true,
+        "delay_min": 180.0
+      },
+      {
+        "device_id": "lamp-07",
+        "fault_type": "abnormal_power+ldr",
+        "start": "2026-11-20 10:00:00+00:00",
+        "duration_min": 540.0,
+        "observable": true,
+        "rows_alerted_pct": 66.7,
+        "detected": true,
+        "delay_min": 180.0
+      },
+      {
+        "device_id": "lamp-08",
+        "fault_type": "lamp",
+        "start": "2026-11-22 01:00:00+00:00",
+        "duration_min": 240.0,
+        "observable": true,
+        "rows_alerted_pct": 100.0,
+        "detected": true,
+        "delay_min": 0.0
+      },
+      {
+        "device_id": "lamp-09",
+        "fault_type": "ldr",
+        "start": "2026-11-24 18:00:00+00:00",
+        "duration_min": 240.0,
+        "observable": true,
+        "rows_alerted_pct": 91.9,
+        "detected": true,
+        "delay_min": 19.5
+      },
+      {
+        "device_id": "lamp-10",
+        "fault_type": "pir_stuck_high",
+        "start": "2026-11-26 07:00:00+00:00",
+        "duration_min": 180.0,
+        "observable": true,
+        "rows_alerted_pct": 95.3,
+        "detected": true,
+        "delay_min": 8.5
+      }
+    ]
   },
-  "margin_sensitivity": {
-    "1.5": {
-      "precision": 0.5096,
-      "recall": 0.8728,
-      "f1": 0.6435,
-      "false_alerts_per_lamp_day": 0.5449,
-      "episodes_detected": "9/9"
+  "models": {
+    "test_evaluation": {
+      "fit_scope": "fit on rows before 2026-11-18T00:00:00+00:00",
+      "configuration": {
+        "window": 40,
+        "smooth": 20,
+        "sample_interval_seconds": 30.0,
+        "run_margin": 3.0,
+        "quantile": 0.005,
+        "trees": 300,
+        "seed": 42,
+        "use_pir_if": false
+      },
+      "learned_thresholds": {
+        "ldr_flat_range": 3.5,
+        "pir_isolation_forest_score": -0.65883512243992,
+        "pir_true_run": [
+          {
+            "device_id": "lamp-02",
+            "threshold_samples": 24
+          },
+          {
+            "device_id": "lamp-03",
+            "threshold_samples": 39
+          },
+          {
+            "device_id": "lamp-04",
+            "threshold_samples": 78
+          },
+          {
+            "device_id": "lamp-05",
+            "threshold_samples": 36
+          },
+          {
+            "device_id": "lamp-06",
+            "threshold_samples": 27
+          },
+          {
+            "device_id": "lamp-07",
+            "threshold_samples": 33
+          },
+          {
+            "device_id": "lamp-08",
+            "threshold_samples": 42
+          },
+          {
+            "device_id": "lamp-09",
+            "threshold_samples": 42
+          },
+          {
+            "device_id": "lamp-10",
+            "threshold_samples": 18
+          },
+          {
+            "device_id": "lamp-11",
+            "threshold_samples": 57
+          }
+        ],
+        "pir_false_run": [
+          {
+            "device_id": "lamp-02",
+            "hour": 0,
+            "threshold_samples": 666
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 1,
+            "threshold_samples": 819
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 2,
+            "threshold_samples": 1080
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 3,
+            "threshold_samples": 1440
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 4,
+            "threshold_samples": 1800
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 5,
+            "threshold_samples": 2160
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 6,
+            "threshold_samples": 2292
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 7,
+            "threshold_samples": 495
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 8,
+            "threshold_samples": 288
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 9,
+            "threshold_samples": 264
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 10,
+            "threshold_samples": 354
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 11,
+            "threshold_samples": 369
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 12,
+            "threshold_samples": 306
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 13,
+            "threshold_samples": 267
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 14,
+            "threshold_samples": 453
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 15,
+            "threshold_samples": 474
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 16,
+            "threshold_samples": 219
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 17,
+            "threshold_samples": 180
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 18,
+            "threshold_samples": 255
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 19,
+            "threshold_samples": 153
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 20,
+            "threshold_samples": 150
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 21,
+            "threshold_samples": 147
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 22,
+            "threshold_samples": 156
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 23,
+            "threshold_samples": 306
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 0,
+            "threshold_samples": 498
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 1,
+            "threshold_samples": 858
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 2,
+            "threshold_samples": 1218
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 3,
+            "threshold_samples": 1578
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 4,
+            "threshold_samples": 1938
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 5,
+            "threshold_samples": 1956
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 6,
+            "threshold_samples": 1413
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 7,
+            "threshold_samples": 231
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 8,
+            "threshold_samples": 231
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 9,
+            "threshold_samples": 327
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 10,
+            "threshold_samples": 405
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 11,
+            "threshold_samples": 285
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 12,
+            "threshold_samples": 435
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 13,
+            "threshold_samples": 204
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 14,
+            "threshold_samples": 300
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 15,
+            "threshold_samples": 279
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 16,
+            "threshold_samples": 129
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 17,
+            "threshold_samples": 102
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 18,
+            "threshold_samples": 84
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 19,
+            "threshold_samples": 108
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 20,
+            "threshold_samples": 129
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 21,
+            "threshold_samples": 231
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 22,
+            "threshold_samples": 183
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 23,
+            "threshold_samples": 213
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 0,
+            "threshold_samples": 891
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 1,
+            "threshold_samples": 924
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 2,
+            "threshold_samples": 1227
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 3,
+            "threshold_samples": 465
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 4,
+            "threshold_samples": 618
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 5,
+            "threshold_samples": 978
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 6,
+            "threshold_samples": 1239
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 7,
+            "threshold_samples": 282
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 8,
+            "threshold_samples": 171
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 9,
+            "threshold_samples": 78
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 10,
+            "threshold_samples": 60
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 11,
+            "threshold_samples": 63
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 12,
+            "threshold_samples": 105
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 13,
+            "threshold_samples": 72
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 14,
+            "threshold_samples": 114
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 15,
+            "threshold_samples": 99
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 16,
+            "threshold_samples": 90
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 17,
+            "threshold_samples": 90
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 18,
+            "threshold_samples": 75
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 19,
+            "threshold_samples": 102
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 20,
+            "threshold_samples": 138
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 21,
+            "threshold_samples": 309
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 22,
+            "threshold_samples": 501
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 23,
+            "threshold_samples": 861
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 0,
+            "threshold_samples": 705
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 1,
+            "threshold_samples": 729
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 2,
+            "threshold_samples": 600
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 3,
+            "threshold_samples": 960
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 4,
+            "threshold_samples": 1212
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 5,
+            "threshold_samples": 1539
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 6,
+            "threshold_samples": 897
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 7,
+            "threshold_samples": 486
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 8,
+            "threshold_samples": 210
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 9,
+            "threshold_samples": 189
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 10,
+            "threshold_samples": 207
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 11,
+            "threshold_samples": 81
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 12,
+            "threshold_samples": 66
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 13,
+            "threshold_samples": 84
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 14,
+            "threshold_samples": 81
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 15,
+            "threshold_samples": 153
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 16,
+            "threshold_samples": 81
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 17,
+            "threshold_samples": 102
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 18,
+            "threshold_samples": 72
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 19,
+            "threshold_samples": 57
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 20,
+            "threshold_samples": 189
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 21,
+            "threshold_samples": 261
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 22,
+            "threshold_samples": 264
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 23,
+            "threshold_samples": 624
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 0,
+            "threshold_samples": 1560
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 1,
+            "threshold_samples": 1737
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 2,
+            "threshold_samples": 1914
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 3,
+            "threshold_samples": 2082
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 4,
+            "threshold_samples": 2028
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 5,
+            "threshold_samples": 2388
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 6,
+            "threshold_samples": 2487
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 7,
+            "threshold_samples": 387
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 8,
+            "threshold_samples": 570
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 9,
+            "threshold_samples": 408
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 10,
+            "threshold_samples": 459
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 11,
+            "threshold_samples": 309
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 12,
+            "threshold_samples": 141
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 13,
+            "threshold_samples": 123
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 14,
+            "threshold_samples": 162
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 15,
+            "threshold_samples": 123
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 16,
+            "threshold_samples": 261
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 17,
+            "threshold_samples": 210
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 18,
+            "threshold_samples": 420
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 19,
+            "threshold_samples": 216
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 20,
+            "threshold_samples": 429
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 21,
+            "threshold_samples": 789
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 22,
+            "threshold_samples": 1149
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 23,
+            "threshold_samples": 1509
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 0,
+            "threshold_samples": 978
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 1,
+            "threshold_samples": 1338
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 2,
+            "threshold_samples": 1539
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 3,
+            "threshold_samples": 1635
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 4,
+            "threshold_samples": 1995
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 5,
+            "threshold_samples": 2190
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 6,
+            "threshold_samples": 1425
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 7,
+            "threshold_samples": 519
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 8,
+            "threshold_samples": 213
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 9,
+            "threshold_samples": 351
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 10,
+            "threshold_samples": 210
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 11,
+            "threshold_samples": 186
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 12,
+            "threshold_samples": 231
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 13,
+            "threshold_samples": 186
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 14,
+            "threshold_samples": 378
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 15,
+            "threshold_samples": 129
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 16,
+            "threshold_samples": 210
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 17,
+            "threshold_samples": 303
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 18,
+            "threshold_samples": 354
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 19,
+            "threshold_samples": 444
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 20,
+            "threshold_samples": 804
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 21,
+            "threshold_samples": 1164
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 22,
+            "threshold_samples": 1524
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 23,
+            "threshold_samples": 1788
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 0,
+            "threshold_samples": 465
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 1,
+            "threshold_samples": 591
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 2,
+            "threshold_samples": 363
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 3,
+            "threshold_samples": 354
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 4,
+            "threshold_samples": 342
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 5,
+            "threshold_samples": 276
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 6,
+            "threshold_samples": 132
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 7,
+            "threshold_samples": 111
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 8,
+            "threshold_samples": 84
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 9,
+            "threshold_samples": 141
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 10,
+            "threshold_samples": 99
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 11,
+            "threshold_samples": 117
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 12,
+            "threshold_samples": 141
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 13,
+            "threshold_samples": 246
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 14,
+            "threshold_samples": 108
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 15,
+            "threshold_samples": 96
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 16,
+            "threshold_samples": 99
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 17,
+            "threshold_samples": 48
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 18,
+            "threshold_samples": 75
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 19,
+            "threshold_samples": 93
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 20,
+            "threshold_samples": 279
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 21,
+            "threshold_samples": 420
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 22,
+            "threshold_samples": 231
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 23,
+            "threshold_samples": 201
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 0,
+            "threshold_samples": 291
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 1,
+            "threshold_samples": 276
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 2,
+            "threshold_samples": 594
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 3,
+            "threshold_samples": 387
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 4,
+            "threshold_samples": 474
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 5,
+            "threshold_samples": 255
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 6,
+            "threshold_samples": 243
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 7,
+            "threshold_samples": 120
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 8,
+            "threshold_samples": 147
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 9,
+            "threshold_samples": 141
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 10,
+            "threshold_samples": 174
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 11,
+            "threshold_samples": 150
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 12,
+            "threshold_samples": 174
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 13,
+            "threshold_samples": 168
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 14,
+            "threshold_samples": 102
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 15,
+            "threshold_samples": 78
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 16,
+            "threshold_samples": 105
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 17,
+            "threshold_samples": 84
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 18,
+            "threshold_samples": 69
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 19,
+            "threshold_samples": 108
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 20,
+            "threshold_samples": 126
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 21,
+            "threshold_samples": 108
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 22,
+            "threshold_samples": 156
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 23,
+            "threshold_samples": 207
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 0,
+            "threshold_samples": 594
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 1,
+            "threshold_samples": 954
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 2,
+            "threshold_samples": 1089
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 3,
+            "threshold_samples": 1344
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 4,
+            "threshold_samples": 1704
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 5,
+            "threshold_samples": 1788
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 6,
+            "threshold_samples": 396
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 7,
+            "threshold_samples": 402
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 8,
+            "threshold_samples": 174
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 9,
+            "threshold_samples": 384
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 10,
+            "threshold_samples": 621
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 11,
+            "threshold_samples": 393
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 12,
+            "threshold_samples": 435
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 13,
+            "threshold_samples": 501
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 14,
+            "threshold_samples": 399
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 15,
+            "threshold_samples": 201
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 16,
+            "threshold_samples": 171
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 17,
+            "threshold_samples": 135
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 18,
+            "threshold_samples": 192
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 19,
+            "threshold_samples": 123
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 20,
+            "threshold_samples": 93
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 21,
+            "threshold_samples": 159
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 22,
+            "threshold_samples": 228
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 23,
+            "threshold_samples": 384
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 0,
+            "threshold_samples": 672
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 1,
+            "threshold_samples": 951
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 2,
+            "threshold_samples": 915
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 3,
+            "threshold_samples": 1275
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 4,
+            "threshold_samples": 1443
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 5,
+            "threshold_samples": 987
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 6,
+            "threshold_samples": 861
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 7,
+            "threshold_samples": 864
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 8,
+            "threshold_samples": 147
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 9,
+            "threshold_samples": 126
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 10,
+            "threshold_samples": 81
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 11,
+            "threshold_samples": 57
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 12,
+            "threshold_samples": 63
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 13,
+            "threshold_samples": 57
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 14,
+            "threshold_samples": 60
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 15,
+            "threshold_samples": 108
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 16,
+            "threshold_samples": 99
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 17,
+            "threshold_samples": 78
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 18,
+            "threshold_samples": 108
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 19,
+            "threshold_samples": 171
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 20,
+            "threshold_samples": 177
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 21,
+            "threshold_samples": 213
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 22,
+            "threshold_samples": 411
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 23,
+            "threshold_samples": 576
+          }
+        ]
+      }
     },
-    "2.0": {
-      "precision": 0.7814,
-      "recall": 0.8714,
-      "f1": 0.824,
-      "false_alerts_per_lamp_day": 0.2057,
-      "episodes_detected": "9/9"
-    },
-    "3.0": {
-      "precision": 0.9593,
-      "recall": 0.867,
-      "f1": 0.9108,
-      "false_alerts_per_lamp_day": 0.0389,
-      "episodes_detected": "9/9"
-    },
-    "4.0": {
-      "precision": 0.9902,
-      "recall": 0.8626,
-      "f1": 0.922,
-      "false_alerts_per_lamp_day": 0.0167,
-      "episodes_detected": "9/9"
+    "post_evaluation_refit": {
+      "fit_scope": "all available labeled rows, fitted after retest metrics were computed",
+      "configuration": {
+        "window": 40,
+        "smooth": 20,
+        "sample_interval_seconds": 30.0,
+        "run_margin": 3.0,
+        "quantile": 0.005,
+        "trees": 300,
+        "seed": 42,
+        "use_pir_if": false
+      },
+      "learned_thresholds": {
+        "ldr_flat_range": 3.5,
+        "pir_isolation_forest_score": -0.6574899215953532,
+        "pir_true_run": [
+          {
+            "device_id": "lamp-02",
+            "threshold_samples": 30
+          },
+          {
+            "device_id": "lamp-03",
+            "threshold_samples": 39
+          },
+          {
+            "device_id": "lamp-04",
+            "threshold_samples": 81
+          },
+          {
+            "device_id": "lamp-05",
+            "threshold_samples": 36
+          },
+          {
+            "device_id": "lamp-06",
+            "threshold_samples": 33
+          },
+          {
+            "device_id": "lamp-07",
+            "threshold_samples": 54
+          },
+          {
+            "device_id": "lamp-08",
+            "threshold_samples": 42
+          },
+          {
+            "device_id": "lamp-09",
+            "threshold_samples": 60
+          },
+          {
+            "device_id": "lamp-10",
+            "threshold_samples": 27
+          },
+          {
+            "device_id": "lamp-11",
+            "threshold_samples": 72
+          }
+        ],
+        "pir_false_run": [
+          {
+            "device_id": "lamp-02",
+            "hour": 0,
+            "threshold_samples": 690
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 1,
+            "threshold_samples": 882
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 2,
+            "threshold_samples": 1080
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 3,
+            "threshold_samples": 1440
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 4,
+            "threshold_samples": 1800
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 5,
+            "threshold_samples": 2160
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 6,
+            "threshold_samples": 2292
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 7,
+            "threshold_samples": 495
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 8,
+            "threshold_samples": 477
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 9,
+            "threshold_samples": 417
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 10,
+            "threshold_samples": 507
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 11,
+            "threshold_samples": 459
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 12,
+            "threshold_samples": 306
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 13,
+            "threshold_samples": 276
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 14,
+            "threshold_samples": 453
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 15,
+            "threshold_samples": 474
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 16,
+            "threshold_samples": 219
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 17,
+            "threshold_samples": 180
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 18,
+            "threshold_samples": 255
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 19,
+            "threshold_samples": 153
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 20,
+            "threshold_samples": 150
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 21,
+            "threshold_samples": 147
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 22,
+            "threshold_samples": 216
+          },
+          {
+            "device_id": "lamp-02",
+            "hour": 23,
+            "threshold_samples": 435
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 0,
+            "threshold_samples": 612
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 1,
+            "threshold_samples": 972
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 2,
+            "threshold_samples": 1332
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 3,
+            "threshold_samples": 1692
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 4,
+            "threshold_samples": 2052
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 5,
+            "threshold_samples": 2400
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 6,
+            "threshold_samples": 1413
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 7,
+            "threshold_samples": 378
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 8,
+            "threshold_samples": 264
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 9,
+            "threshold_samples": 399
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 10,
+            "threshold_samples": 714
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 11,
+            "threshold_samples": 285
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 12,
+            "threshold_samples": 540
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 13,
+            "threshold_samples": 333
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 14,
+            "threshold_samples": 408
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 15,
+            "threshold_samples": 279
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 16,
+            "threshold_samples": 225
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 17,
+            "threshold_samples": 213
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 18,
+            "threshold_samples": 126
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 19,
+            "threshold_samples": 108
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 20,
+            "threshold_samples": 129
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 21,
+            "threshold_samples": 231
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 22,
+            "threshold_samples": 414
+          },
+          {
+            "device_id": "lamp-03",
+            "hour": 23,
+            "threshold_samples": 492
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 0,
+            "threshold_samples": 1005
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 1,
+            "threshold_samples": 924
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 2,
+            "threshold_samples": 1227
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 3,
+            "threshold_samples": 963
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 4,
+            "threshold_samples": 1290
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 5,
+            "threshold_samples": 978
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 6,
+            "threshold_samples": 1239
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 7,
+            "threshold_samples": 828
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 8,
+            "threshold_samples": 243
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 9,
+            "threshold_samples": 177
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 10,
+            "threshold_samples": 93
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 11,
+            "threshold_samples": 108
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 12,
+            "threshold_samples": 117
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 13,
+            "threshold_samples": 105
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 14,
+            "threshold_samples": 159
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 15,
+            "threshold_samples": 108
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 16,
+            "threshold_samples": 165
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 17,
+            "threshold_samples": 162
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 18,
+            "threshold_samples": 114
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 19,
+            "threshold_samples": 153
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 20,
+            "threshold_samples": 138
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 21,
+            "threshold_samples": 309
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 22,
+            "threshold_samples": 582
+          },
+          {
+            "device_id": "lamp-04",
+            "hour": 23,
+            "threshold_samples": 942
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 0,
+            "threshold_samples": 951
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 1,
+            "threshold_samples": 1263
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 2,
+            "threshold_samples": 1431
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 3,
+            "threshold_samples": 960
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 4,
+            "threshold_samples": 1212
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 5,
+            "threshold_samples": 1539
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 6,
+            "threshold_samples": 921
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 7,
+            "threshold_samples": 549
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 8,
+            "threshold_samples": 585
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 9,
+            "threshold_samples": 189
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 10,
+            "threshold_samples": 207
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 11,
+            "threshold_samples": 111
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 12,
+            "threshold_samples": 114
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 13,
+            "threshold_samples": 96
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 14,
+            "threshold_samples": 81
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 15,
+            "threshold_samples": 186
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 16,
+            "threshold_samples": 225
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 17,
+            "threshold_samples": 120
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 18,
+            "threshold_samples": 99
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 19,
+            "threshold_samples": 87
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 20,
+            "threshold_samples": 189
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 21,
+            "threshold_samples": 339
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 22,
+            "threshold_samples": 369
+          },
+          {
+            "device_id": "lamp-05",
+            "hour": 23,
+            "threshold_samples": 624
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 0,
+            "threshold_samples": 1560
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 1,
+            "threshold_samples": 1737
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 2,
+            "threshold_samples": 1914
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 3,
+            "threshold_samples": 2082
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 4,
+            "threshold_samples": 2028
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 5,
+            "threshold_samples": 2388
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 6,
+            "threshold_samples": 2487
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 7,
+            "threshold_samples": 819
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 8,
+            "threshold_samples": 570
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 9,
+            "threshold_samples": 525
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 10,
+            "threshold_samples": 459
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 11,
+            "threshold_samples": 309
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 12,
+            "threshold_samples": 162
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 13,
+            "threshold_samples": 150
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 14,
+            "threshold_samples": 195
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 15,
+            "threshold_samples": 411
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 16,
+            "threshold_samples": 261
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 17,
+            "threshold_samples": 420
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 18,
+            "threshold_samples": 561
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 19,
+            "threshold_samples": 654
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 20,
+            "threshold_samples": 705
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 21,
+            "threshold_samples": 960
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 22,
+            "threshold_samples": 1320
+          },
+          {
+            "device_id": "lamp-06",
+            "hour": 23,
+            "threshold_samples": 1518
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 0,
+            "threshold_samples": 1569
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 1,
+            "threshold_samples": 1710
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 2,
+            "threshold_samples": 1557
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 3,
+            "threshold_samples": 1917
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 4,
+            "threshold_samples": 2058
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 5,
+            "threshold_samples": 2370
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 6,
+            "threshold_samples": 2730
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 7,
+            "threshold_samples": 2787
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 8,
+            "threshold_samples": 504
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 9,
+            "threshold_samples": 351
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 10,
+            "threshold_samples": 210
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 11,
+            "threshold_samples": 192
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 12,
+            "threshold_samples": 231
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 13,
+            "threshold_samples": 216
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 14,
+            "threshold_samples": 378
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 15,
+            "threshold_samples": 258
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 16,
+            "threshold_samples": 225
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 17,
+            "threshold_samples": 363
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 18,
+            "threshold_samples": 387
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 19,
+            "threshold_samples": 444
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 20,
+            "threshold_samples": 804
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 21,
+            "threshold_samples": 1164
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 22,
+            "threshold_samples": 1524
+          },
+          {
+            "device_id": "lamp-07",
+            "hour": 23,
+            "threshold_samples": 1788
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 0,
+            "threshold_samples": 465
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 1,
+            "threshold_samples": 591
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 2,
+            "threshold_samples": 363
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 3,
+            "threshold_samples": 354
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 4,
+            "threshold_samples": 342
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 5,
+            "threshold_samples": 282
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 6,
+            "threshold_samples": 222
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 7,
+            "threshold_samples": 111
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 8,
+            "threshold_samples": 120
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 9,
+            "threshold_samples": 156
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 10,
+            "threshold_samples": 138
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 11,
+            "threshold_samples": 153
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 12,
+            "threshold_samples": 141
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 13,
+            "threshold_samples": 246
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 14,
+            "threshold_samples": 120
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 15,
+            "threshold_samples": 141
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 16,
+            "threshold_samples": 180
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 17,
+            "threshold_samples": 87
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 18,
+            "threshold_samples": 78
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 19,
+            "threshold_samples": 147
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 20,
+            "threshold_samples": 279
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 21,
+            "threshold_samples": 420
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 22,
+            "threshold_samples": 231
+          },
+          {
+            "device_id": "lamp-08",
+            "hour": 23,
+            "threshold_samples": 201
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 0,
+            "threshold_samples": 429
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 1,
+            "threshold_samples": 357
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 2,
+            "threshold_samples": 594
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 3,
+            "threshold_samples": 387
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 4,
+            "threshold_samples": 489
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 5,
+            "threshold_samples": 591
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 6,
+            "threshold_samples": 243
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 7,
+            "threshold_samples": 183
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 8,
+            "threshold_samples": 147
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 9,
+            "threshold_samples": 147
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 10,
+            "threshold_samples": 174
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 11,
+            "threshold_samples": 192
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 12,
+            "threshold_samples": 228
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 13,
+            "threshold_samples": 249
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 14,
+            "threshold_samples": 102
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 15,
+            "threshold_samples": 123
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 16,
+            "threshold_samples": 132
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 17,
+            "threshold_samples": 84
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 18,
+            "threshold_samples": 105
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 19,
+            "threshold_samples": 126
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 20,
+            "threshold_samples": 138
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 21,
+            "threshold_samples": 210
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 22,
+            "threshold_samples": 231
+          },
+          {
+            "device_id": "lamp-09",
+            "hour": 23,
+            "threshold_samples": 207
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 0,
+            "threshold_samples": 594
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 1,
+            "threshold_samples": 954
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 2,
+            "threshold_samples": 1140
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 3,
+            "threshold_samples": 1497
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 4,
+            "threshold_samples": 1704
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 5,
+            "threshold_samples": 1788
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 6,
+            "threshold_samples": 588
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 7,
+            "threshold_samples": 651
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 8,
+            "threshold_samples": 312
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 9,
+            "threshold_samples": 384
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 10,
+            "threshold_samples": 648
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 11,
+            "threshold_samples": 876
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 12,
+            "threshold_samples": 435
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 13,
+            "threshold_samples": 501
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 14,
+            "threshold_samples": 399
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 15,
+            "threshold_samples": 456
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 16,
+            "threshold_samples": 201
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 17,
+            "threshold_samples": 306
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 18,
+            "threshold_samples": 192
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 19,
+            "threshold_samples": 126
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 20,
+            "threshold_samples": 357
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 21,
+            "threshold_samples": 159
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 22,
+            "threshold_samples": 228
+          },
+          {
+            "device_id": "lamp-10",
+            "hour": 23,
+            "threshold_samples": 384
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 0,
+            "threshold_samples": 936
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 1,
+            "threshold_samples": 1296
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 2,
+            "threshold_samples": 1599
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 3,
+            "threshold_samples": 1563
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 4,
+            "threshold_samples": 1443
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 5,
+            "threshold_samples": 1137
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 6,
+            "threshold_samples": 1497
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 7,
+            "threshold_samples": 1812
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 8,
+            "threshold_samples": 573
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 9,
+            "threshold_samples": 168
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 10,
+            "threshold_samples": 81
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 11,
+            "threshold_samples": 75
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 12,
+            "threshold_samples": 87
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 13,
+            "threshold_samples": 72
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 14,
+            "threshold_samples": 78
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 15,
+            "threshold_samples": 117
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 16,
+            "threshold_samples": 99
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 17,
+            "threshold_samples": 120
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 18,
+            "threshold_samples": 114
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 19,
+            "threshold_samples": 171
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 20,
+            "threshold_samples": 177
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 21,
+            "threshold_samples": 255
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 22,
+            "threshold_samples": 411
+          },
+          {
+            "device_id": "lamp-11",
+            "hour": 23,
+            "threshold_samples": 756
+          }
+        ]
+      }
     }
-  },
-  "learned_limits": {
-    "ldr_flat_range": 3.5
   }
 }
