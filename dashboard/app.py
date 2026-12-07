@@ -57,7 +57,7 @@ def replay_window(now_s: int, hours: float, devices: tuple[str, ...] | None):
 @st.cache_data(show_spinner=False, ttl=3)
 def live_window(hours: float):
     raw = D.load_live(D.DB_PATH, hours + D.SCORE_HOURS)
-    scored = D.score(get_detector(), raw)
+    scored = D.score_live(get_detector(), raw)
     return raw, scored
 
 
@@ -91,16 +91,20 @@ def fmt_dur(td: pd.Timedelta) -> str:
     return f"{m // 60} h {m % 60:02d} min" if m >= 60 else f"{m} min"
 
 
+def lamp_status(row: pd.Series) -> str:
+    return D.device_status(row)
+
+
 def lamp_card(r: pd.Series) -> str:
     status = r["status"]
-    state = {"Anomalous": "alert", "Offline": "offline", "Unavailable": "unavailable"}.get(status, "normal")
-    chip_class = {"Normal": "ok", "Anomalous": "alert", "Offline": "offline", "Unavailable": "na"}[status]
+    state = {"Offline": "offline", "Unavailable": "unavailable"}.get(status, "normal")
+    chip_class = {"Online": "ok", "Offline": "offline", "Unavailable": "na"}[status]
     chip = f'<span class="chip {chip_class}">{html.escape(status.upper())}</span>'
     env = str(r["environment"]).upper()
     env_class = "dark" if env == "DARK" else "bright" if env == "BRIGHT" else "na"
     env_text = env if env in {"DARK", "BRIGHT"} else "UNAVAILABLE"
     diag = (D.DIAGNOSIS_TEXT.get(r["diagnosis"], r["diagnosis"]) if r["scored"] else
-            "Detector warming up / unavailable" if not pd.isna(r["last_seen"]) else "No telemetry available")
+            "Detector warming up / not evaluated" if not pd.isna(r["last_seen"]) else "No telemetry available")
     if status == "Offline":
         diag = f"Telemetry is stale · last result: {diag}" if r["scored"] else "Telemetry is stale · detector result unavailable"
     b = None if pd.isna(r["brightness"]) else r["brightness"]
@@ -119,6 +123,7 @@ def lamp_card(r: pd.Series) -> str:
         f'<div class="row"><span>Ambient</span><span class="pill {env_class}">{env_text}</span></div>'
         f'<div class="row"><span>Motion</span><b>{motion}</b></div>'
         f'<div class="row"><span>Last report</span><b>{last_seen}</b></div>'
+        f'<div class="row"><span>AI evaluation</span><b>{html.escape(r["evaluation_status"])}</b></div>'
         f'<div class="diag {"alert" if r["alert"] else ""}">{html.escape(diag)}</div></div>'
     )
 
@@ -168,16 +173,6 @@ def lamp_chart(raw: pd.DataFrame, scored: pd.DataFrame, episodes: pd.DataFrame, 
 
 
 # ----------------------------------------------------------------- view helpers
-def lamp_status(row: pd.Series) -> str:
-    if pd.isna(row["last_seen"]):
-        return "Unavailable"
-    if not row["online"]:
-        return "Offline"
-    if not row["scored"]:
-        return "Unavailable"
-    return "Anomalous" if row["alert"] else "Normal"
-
-
 def anomaly_table(episodes: pd.DataFrame, snapshot: pd.DataFrame, limit: int | None = None) -> pd.DataFrame:
     if episodes.empty:
         return pd.DataFrame()
@@ -355,6 +350,7 @@ except D.DataError as exc:
 snap = D.fleet_snapshot(snapshot_raw, scored_fleet, devices, locations, ref_time)
 if not snap.empty:
     snap["status"] = snap.apply(lamp_status, axis=1)
+    snap["evaluation_status"] = snap.apply(D.evaluation_status, axis=1)
 episodes = D.alert_episodes(scored_fleet)
 active_alerts = int(snap["alert"].sum()) if not snap.empty else 0
 if scored_fleet.empty:
@@ -368,8 +364,10 @@ view = st.session_state["view"]
 
 if view == "Overview":
     page_header("Lighting operations", "Operational overview of the connected public-lighting fleet.", mode, now)
-    online_count = int(snap["online"].sum()) if not snap.empty else 0
-    offline_count = int((snap["status"] == "Offline").sum()) if not snap.empty else 0
+    status_counts = snap["status"].value_counts().to_dict() if not snap.empty else {}
+    evaluation_counts = snap["evaluation_status"].value_counts().to_dict() if not snap.empty else {}
+    online_count = status_counts.get("Online", 0)
+    offline_count = status_counts.get("Offline", 0)
     full_power = len(snap) * D.FULL_POWER_W
     k = st.columns(5)
     k[0].markdown(kpi("Total lamps", str(len(snap)), "in the current fleet view"), unsafe_allow_html=True)
@@ -380,12 +378,22 @@ if view == "Overview":
     saved_period = "since replay start" if mode == "Replay" else "estimated over the last 3 h of observed samples"
     st.caption(f"Estimated energy saved: {totals['saved_kwh']:.1f} kWh ({totals['saved_pct']:.0f}% vs. a fixed {D.FULL_POWER_W:.0f} W/lamp baseline), {saved_period}.")
 
-    counts = snap["status"].value_counts().to_dict() if not snap.empty else {}
-    status_text = " &nbsp;·&nbsp; ".join(f"<b>{name}</b> {counts.get(name, 0)}" for name in ["Normal", "Anomalous", "Offline", "Unavailable"])
-    st.markdown(f'<div class="sec">Fleet status</div><div class="sec-sub">Detector-unavailable and no-data lamps are not counted as normal.</div><div class="expl">{status_text}</div>', unsafe_allow_html=True)
+    connectivity_text = " &nbsp;·&nbsp; ".join(
+        f"<b>{name}</b> {status_counts.get(name, 0)}" for name in ["Online", "Offline", "Unavailable"]
+    )
+    evaluation_text = " &nbsp;·&nbsp; ".join(
+        f"<b>{name}</b> {evaluation_counts.get(name, 0)}"
+        for name in ["Warming up / Not evaluated", "Normal", "Anomaly detected"]
+    )
+    st.markdown(
+        f'<div class="sec">Fleet status</div><div class="sec-sub">Device connectivity</div>'
+        f'<div class="expl">{connectivity_text}</div><div class="sec-sub">AI evaluation</div>'
+        f'<div class="expl">{evaluation_text}</div>',
+        unsafe_allow_html=True,
+    )
 
     if not snap.empty:
-        priority = {"Anomalous": 0, "Offline": 1, "Unavailable": 2, "Normal": 3}
+        priority = {"Offline": 0, "Unavailable": 1, "Online": 2}
         preview = snap.assign(_priority=snap["status"].map(priority)).sort_values(["_priority", "device_id"]).head(4).drop(columns="_priority")
         st.markdown('<div class="sec">Lamp status</div>', unsafe_allow_html=True)
         cols = st.columns(4)
@@ -416,29 +424,38 @@ if view == "Overview":
 
 elif view == "Lighting Network":
     page_header("Lighting network", "Search and filter lamps by current telemetry and detector availability.", mode, now)
-    query_col, status_col = st.columns([1.3, 1])
+    query_col, status_col, evaluation_col = st.columns([1.3, 1, 1])
     with query_col:
         search = st.text_input("Search lamps", placeholder="Lamp ID or location", key="network_search")
     with status_col:
-        status_filter = st.selectbox("Status", ["All", "Normal", "Anomalous", "Offline", "Unavailable"], key="network_status")
+        status_filter = st.selectbox("Device status", ["All", "Online", "Offline", "Unavailable"], key="network_status")
+    with evaluation_col:
+        evaluation_filter = st.selectbox(
+            "AI evaluation",
+            ["All", "Warming up / Not evaluated", "Normal", "Anomaly detected"],
+            key="network_evaluation",
+        )
     listing = snap.copy()
     if search.strip():
         mask = listing["device_id"].str.contains(search.strip(), case=False, na=False) | listing["location"].astype(str).str.contains(search.strip(), case=False, na=False)
         listing = listing[mask]
     if status_filter != "All":
         listing = listing[listing["status"] == status_filter]
+    if evaluation_filter != "All":
+        listing = listing[listing["evaluation_status"] == evaluation_filter]
     if listing.empty:
         empty("No lamps match this search and status filter.")
     else:
-        network_table = listing[["device_id", "location", "status", "online", "last_seen", "brightness", "power", "environment", "motion", "diagnosis"]].rename(columns={
-            "device_id": "Lamp", "location": "Location", "status": "Status", "online": "Online now", "last_seen": "Last telemetry (UTC)",
+        network_table = listing[["device_id", "location", "status", "evaluation_status", "online", "last_seen", "brightness", "power", "environment", "motion", "diagnosis"]].rename(columns={
+            "device_id": "Lamp", "location": "Location", "status": "Device status",
+            "evaluation_status": "AI evaluation", "online": "Online now", "last_seen": "Last telemetry (UTC)",
             "brightness": "Brightness (%)", "power": "Power (W)", "environment": "Ambient", "motion": "Motion", "diagnosis": "Detector result"})
         network_table["Detector result"] = listing.apply(
             lambda r: ("Last result · " if r["status"] == "Offline" else "") + D.DIAGNOSIS_TEXT.get(r["diagnosis"], r["diagnosis"])
-            if r["scored"] else "Unavailable / warming up", axis=1).values
+            if r["scored"] else "Not evaluated yet", axis=1).values
         event = st.dataframe(network_table, key="network_lamps", on_select="rerun", selection_mode="single-row", hide_index=True, width="stretch")
         select_lamp_from_table(event, network_table, "network_lamps")
-        st.caption("Select a row to open that lamp’s details. Online means a reading was received within the last two minutes.")
+        st.caption("Select a row to open that lamp’s details. Device status reflects telemetry freshness; AI evaluation is shown separately.")
 
 elif view == "AI Insights":
     page_header("AI insights", "Anomaly episodes raised by the existing detector; detections are not confirmation of physical faults.", mode, now)
@@ -458,9 +475,9 @@ elif view == "Lamp Details":
     else:
         lamp = st.selectbox("Lamp", devices, key="lamp")
         current = snap.loc[snap["device_id"] == lamp].iloc[0]
-        detector_value = ("Anomaly detected" if current["alert"] else "No anomaly detected") if current["scored"] else "Unavailable"
+        detector_value = current["evaluation_status"]
         detector_state = (D.DIAGNOSIS_TEXT.get(current["diagnosis"], current["diagnosis"]) if current["scored"] else
-                          "Warming up or no scored history")
+                          "The detector has not produced a result yet.")
         if current["status"] == "Offline" and current["scored"]:
             detector_state = f"Last result · {detector_state}"
         values = st.columns(5)

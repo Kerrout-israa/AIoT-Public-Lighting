@@ -1,5 +1,6 @@
 
 import json
+import secrets
 import time
 from datetime import datetime, timezone
 
@@ -21,8 +22,13 @@ BASE_TOPIC = SETTINGS.base_topic
 # Publish interval for the entire fleet
 PUBLISH_INTERVAL = 5
 
-# Create the fleet
-fleet = FleetSimulator(seed=2026)
+
+def create_live_fleet() -> FleetSimulator:
+    """Create a fleet with fresh boot IDs for this publisher process."""
+    return FleetSimulator(seed=secrets.randbits(128))
+
+
+fleet = create_live_fleet()
 
 
 def on_connect(client, userdata, flags, reason_code, properties):

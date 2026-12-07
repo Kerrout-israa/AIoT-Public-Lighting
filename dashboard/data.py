@@ -218,6 +218,29 @@ def reliability(db_path: Path) -> dict:
 
 
 # ------------------------------------------------------------------ scoring
+def score_live(detector, raw: pd.DataFrame) -> pd.DataFrame:
+    """Score only each device's latest continuous 30-second Live segment."""
+    if raw.empty:
+        return pd.DataFrame()
+
+    interval = pd.Timedelta(seconds=SAMPLE_SECONDS)
+    latest_runs = []
+    for _, device_rows in raw.groupby("device_id", sort=False):
+        device_rows = (
+            device_rows.sort_values("sample_time_utc", kind="stable")
+            .drop_duplicates("sample_time_utc", keep="last")
+        )
+        run_ids = device_rows["sample_time_utc"].diff().ne(interval).cumsum()
+        latest_runs.append(device_rows.loc[run_ids == run_ids.iloc[-1]])
+
+    continuous = (
+        pd.concat(latest_runs)
+        .sort_values(["device_id", "sample_time_utc"])
+        .reset_index(drop=True)
+    )
+    return score(detector, continuous)
+
+
 def score(detector, raw: pd.DataFrame) -> pd.DataFrame:
     """Run the hybrid detector on raw rows (sorted per lamp). Labels are never passed in."""
     if raw.empty:
@@ -278,6 +301,22 @@ def fleet_snapshot(raw: pd.DataFrame, scored: pd.DataFrame, devices: list[str], 
             "diagnosis": s["diagnosis"] if s is not None else "no_data",
         })
     return pd.DataFrame(rows)
+
+
+def device_status(row: pd.Series) -> str:
+    """Classify connectivity independently of whether the detector has scored the device."""
+    if pd.isna(row["last_seen"]):
+        return "Unavailable"
+    if not row["online"]:
+        return "Offline"
+    return "Online"
+
+
+def evaluation_status(row: pd.Series) -> str:
+    """Describe the detector result independently of device connectivity."""
+    if not row["scored"]:
+        return "Warming up / Not evaluated"
+    return "Anomaly detected" if row["alert"] else "Normal"
 
 
 def incidents(df: pd.DataFrame) -> pd.DataFrame:
